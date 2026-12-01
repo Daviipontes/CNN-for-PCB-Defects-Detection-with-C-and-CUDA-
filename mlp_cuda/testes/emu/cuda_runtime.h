@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 #include <functional>
 #include <vector>
 #include <ucontext.h>
@@ -121,6 +122,10 @@ inline void launch(dim3 grid, dim3 block, const std::function<void()>& body) {
 
 #define __syncthreads() emu::sync()
 
+// min/max de inteiros existem no codigo de dispositivo CUDA sem std::.
+using std::max;
+using std::min;
+
 inline float atomicAdd(float* addr, float v) { float old = *addr; *addr = old + v; return old; }
 inline unsigned int atomicAdd(unsigned int* addr, unsigned int v) { unsigned int old = *addr; *addr = old + v; return old; }
 
@@ -146,3 +151,11 @@ template <typename T> inline cudaError_t cudaMalloc(T** p, size_t bytes) {
 inline cudaError_t cudaFree(void* p) { std::free(p); return cudaSuccess; }
 inline cudaError_t cudaMemcpy(void* d, const void* s, size_t n, cudaMemcpyKind) { std::memcpy(d, s, n); return cudaSuccess; }
 inline cudaError_t cudaMemset(void* d, int v, size_t n) { std::memset(d, v, n); return cudaSuccess; }
+
+// Eventos (medicao de tempo): na emulacao o tempo medido e sempre 0.
+typedef int* cudaEvent_t;
+inline cudaError_t cudaEventCreate(cudaEvent_t* e) { *e = new int(0); return cudaSuccess; }
+inline cudaError_t cudaEventDestroy(cudaEvent_t e) { delete e; return cudaSuccess; }
+inline cudaError_t cudaEventRecord(cudaEvent_t, cudaStream_t = nullptr) { return cudaSuccess; }
+inline cudaError_t cudaEventSynchronize(cudaEvent_t) { return cudaSuccess; }
+inline cudaError_t cudaEventElapsedTime(float* ms, cudaEvent_t, cudaEvent_t) { *ms = 0.0f; return cudaSuccess; }

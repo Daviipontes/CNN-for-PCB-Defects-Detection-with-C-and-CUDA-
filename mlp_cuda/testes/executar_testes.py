@@ -94,11 +94,19 @@ def gerar_zip_sintetico(caminho, classes=6, imagens_por_classe=12, lado=128):
 
 
 def fontes_cu():
-    """Todos os .cu do projeto: processamento.cu e gpu/*.cu."""
+    """Todos os .cu do projeto: processamento.cu, gpu/*.cu e deteccao/*.cu."""
     achados = [os.path.join(PROJETO, "processamento.cu")]
-    pasta = os.path.join(PROJETO, "gpu")
-    achados += sorted(os.path.join(pasta, f) for f in os.listdir(pasta) if f.endswith(".cu"))
+    for nome in ("gpu", "deteccao"):
+        pasta = os.path.join(PROJETO, nome)
+        achados += sorted(os.path.join(pasta, f) for f in os.listdir(pasta) if f.endswith(".cu"))
     return achados
+
+
+def fontes_deteccao():
+    """Modulos de CPU do detector (sem os programas e sem o desenho, que usa OpenCV)."""
+    nomes = ["janela.cpp", "arquivos.cpp", "aumento.cpp", "posprocessamento.cpp", "propostas.cpp"]
+    return ([os.path.join(PROJETO, "deteccao", n) for n in nomes]
+            + [os.path.join(PROJETO, "dataset", "imagem.cpp")])
 
 
 def fontes_cpp():
@@ -144,6 +152,11 @@ def main():
     print("[run] main.cpp emulado (zip sintetico pequeno, 30 epocas)")
     gerar_zip_sintetico(os.path.join(BUILD, "dataset_teste.zip"))
     ok &= subprocess.run([exe_main, "dataset_teste.zip", "30", "16"], cwd=BUILD).returncode == 0
+
+    # 3) Detector: geometria, pos-processamento, mascara CPU x GPU e arquivos.
+    exe_det = os.path.join(BUILD, "teste_deteccao")
+    compilar([os.path.join(TESTES, "teste_deteccao.cpp"), *emulados, *fontes_deteccao()], exe_det, flags)
+    ok &= subprocess.run([exe_det], cwd=BUILD).returncode == 0
 
     print("TUDO OK" if ok else "HOUVE FALHAS")
     sys.exit(0 if ok else 1)

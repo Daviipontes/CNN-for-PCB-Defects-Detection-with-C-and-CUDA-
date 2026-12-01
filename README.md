@@ -84,3 +84,22 @@ Os testes:
 - executam o `main.cpp` emulado com um zip sintetico pequeno (mesma estrutura do `archive.zip`, imagens PNG), o que exercita o leitor de zip, o XML e os recortes.
 
 Eles conferem a correcao do codigo, nao o desempenho na GPU.
+
+## Detector de defeitos (`mlp_cuda/deteccao/`)
+
+O classificador acima so diz o tipo de um recorte ja centrado no defeito. O detector encontra os defeitos numa placa inteira e devolve caixa, classe e confianca:
+
+1. **Candidatos (CUDA):** diferenca absoluta entre a placa e a placa de referencia sem defeito (`PCB_USED/NN.JPG`, alinhada pixel a pixel com `NN_*.jpg`), limiar (18) e dilatacao 21x21; componentes conectados viram caixas. Os mesmos passos rodam na CPU e na GPU, e o programa compara as mascaras e os tempos.
+2. **MLP (CUDA):** a mesma rede do classificador (`1024 -> 128 -> 64`), com 11 saidas por candidato: `p` (existe defeito), 6 pontuacoes de classe e a caixa `(xc, yc, w, h)` relativa a janela do recorte.
+3. **Pos-processamento:** confianca = `p` x probabilidade da classe; filtro de confianca minima (0,5); NMS (IoU 0,3); desenho das caixas (OpenCV) e `deteccoes.csv`.
+
+```bash
+make deteccao ARCH=sm_120           # gerar_amostras (so CPU), treinar_detector e detectar (GPU + OpenCV)
+./gerar_amostras ../archive.zip dados          # amostras_treino.bin, amostras_teste.bin, lista_teste.txt (~18 MB)
+./treinar_detector dados                       # modelo_detector.bin (30 epocas, 8 simetrias de cada amostra)
+./detectar dados/modelo_detector.bin dados/lista_teste.txt PCB_DATASET saida [confianca_minima]
+```
+
+`gerar_amostras` le o zip so na CPU; para treinar e detectar basta levar para a maquina com GPU as amostras (~18 MB) e as imagens que serao analisadas. A divisao treino/teste e a mesma do classificador. Cada linha da lista do `detectar` e `imagem referencia [anotacao.xml]`, relativa a pasta do dataset extraido; com a anotacao, o programa mede precisao e revocacao (IoU >= 0,5).
+
+Resultados (RTX 5070): no conjunto de teste das amostras, `p` correto em 84%, classe correta em 75% e IoU medio da caixa 0,60. Em 12 das 138 placas de teste (2 por classe, todas da serie 01): precisao 79% e revocacao 68%; candidatos em 0,29 ms na GPU contra 58 ms na CPU (~200x; ~32x contando alocacao e copias).

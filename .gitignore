@@ -3,3 +3,9 @@ mlp_cuda/mlp_cuda
 *.zip
 *.o
 __pycache__/
+mlp_cuda/gerar_amostras
+mlp_cuda/treinar_detector
+mlp_cuda/detectar
+*.bin
+lista_teste.txt
+mlp_cuda/testes/build/
