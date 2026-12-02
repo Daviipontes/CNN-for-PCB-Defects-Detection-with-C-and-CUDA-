@@ -1,5 +1,10 @@
 # Rede neural MLP: C++ + CUDA
 
+O novo detector **CNN + MLP multiescala**, com treinamento conjunto, multiplas
+caixas por imagem e kernels proprios, esta em [`cnn_detector/`](cnn_detector/README.md).
+O modulo funciona sem placa de referencia e inclui comandos de preparacao,
+treinamento, inferencia e avaliacao. Consulte o [guia de treino e dependencias CUDA/cuDNN](cnn_detector/README.md#dependências-e-compilação) para reproduzir os experimentos. A documentacao abaixo descreve a baseline MLP.
+
 O programa classifica defeitos de placas de circuito impresso (PCB_DATASET, `archive.zip`) em 6 classes (`Missing_hole`, `Mouse_bite`, `Open_circuit`, `Short`, `Spur`, `Spurious_copper`). Um perceptron multicamadas (MLP) e treinado inteiramente na GPU e as previsoes do conjunto de teste sao gravadas em `saida.csv`.
 
 ## Dataset

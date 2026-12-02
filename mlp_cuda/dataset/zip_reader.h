@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <fstream>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
@@ -26,6 +27,7 @@ private:
         std::uint64_t tamComprimido, tamOriginal, deslocamento;
     };
     std::ifstream arquivo;
+    std::filesystem::path pasta;
     std::map<std::string, Entrada> entradas;
 
     void lerBytes(std::uint64_t posicao, void* destino, size_t n);

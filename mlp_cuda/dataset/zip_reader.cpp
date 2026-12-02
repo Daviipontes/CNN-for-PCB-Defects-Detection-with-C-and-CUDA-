@@ -3,6 +3,7 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <stdexcept>
 
 namespace {
@@ -22,18 +23,42 @@ constexpr std::uint64_t LIMITE_ENTRADA = 1u << 30;  // recusa entradas com mais 
 
 }  // namespace
 
-LeitorZip::LeitorZip(const std::string& caminho) : arquivo(caminho, std::ios::binary) {
+LeitorZip::LeitorZip(const std::string& caminho) {
+    if (std::filesystem::is_directory(caminho)) {
+        pasta = std::filesystem::path(caminho);
+        return;
+    }
+    arquivo.open(caminho, std::ios::binary);
     if (!arquivo) throw std::runtime_error("Nao foi possivel abrir " + caminho);
     lerDiretorioCentral();
 }
 
 std::vector<std::string> LeitorZip::nomes() const {
     std::vector<std::string> n;
+    if (!pasta.empty()) {
+        for (const auto& item : std::filesystem::recursive_directory_iterator(pasta)) {
+            if (item.is_regular_file()) {
+                n.push_back(std::filesystem::relative(item.path(), pasta).generic_string());
+            }
+        }
+        return n;
+    }
     for (const auto& par : entradas) n.push_back(par.first);
     return n;
 }
 
 std::vector<std::uint8_t> LeitorZip::ler(const std::string& nome) {
+    if (!pasta.empty()) {
+        const std::filesystem::path relativo(nome);
+        if (relativo.is_absolute()) throw std::runtime_error("Caminho invalido no dataset: " + nome);
+        for (const auto& parte : relativo) {
+            if (parte == "..") throw std::runtime_error("Caminho invalido no dataset: " + nome);
+        }
+        const auto caminho = pasta / relativo;
+        std::ifstream entrada(caminho, std::ios::binary);
+        if (!entrada) throw std::runtime_error("Nao encontrado no dataset: " + nome);
+        return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(entrada), {});
+    }
     const auto it = entradas.find(nome);
     if (it == entradas.end()) throw std::runtime_error("Nao encontrado no zip: " + nome);
     const Entrada& e = it->second;
