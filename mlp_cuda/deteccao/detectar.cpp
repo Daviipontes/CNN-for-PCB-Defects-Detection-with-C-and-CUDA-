@@ -44,7 +44,7 @@ std::string nomeBase(const std::string& caminho) {
     return nome.substr(0, nome.find_last_of('.'));
 }
 
-// classe da anotacao pela pasta: .../annotations/<classe>/arquivo.xml
+// classe da anotacao pela pasta: .../Annotations/<Classe>/arquivo.xml
 int classeDaAnotacao(const std::string& caminho) {
     const size_t fim = caminho.find_last_of('/');
     const size_t ini = caminho.find_last_of('/', fim - 1);

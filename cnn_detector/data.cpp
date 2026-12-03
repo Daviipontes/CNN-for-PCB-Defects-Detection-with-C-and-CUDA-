@@ -315,7 +315,7 @@ std::vector<Box> infer(Network& net, const Image& image, int side, int overlap, 
     constexpr int unlimited = std::numeric_limits<int>::max();
     // a inferencia passa pela grade toda sem olhar anotacao
     const auto grid = tiles(image, {}, side, overlap);
-    // 8 tiles de 256x256 por lote, tile maior diminui o lote pra caber na memoira
+    // 8 tiles de 256x256 por lote, tile maior diminui o lote pra caber na memoria
     const int maxBatch = std::clamp(8 * 256 * 256 / (side * side), 1, 8);
     for (size_t start = 0; start < grid.size(); start += maxBatch) {
         const int batchSize = std::min(size_t(maxBatch), grid.size() - start);

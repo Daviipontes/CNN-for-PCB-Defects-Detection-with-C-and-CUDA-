@@ -1,4 +1,4 @@
-#line 1 "/home/davi/CNN-for-PCB-Defects-Detection-with-C-and-CUDA-/mlp_cuda/processamento.cu"
+#line 1 "/tmp/claude-1000/-home-luccadallolio-estudos/4dc9c261-eee7-45ab-88ce-745da8263015/scratchpad/fix/mlp_cuda/processamento.cu"
 #include "processamento.h"
 
 #include "gpu/cuda_util.h"
@@ -57,7 +57,7 @@ std::vector<float> treinarMLP(ModeloMLP& modelo,
     const int nParametros = static_cast<int>(d.total);
     const int lote = std::min(config.tamanhoLote, amostras);
 
-    // reserva memoria e copia o dataset uma vez so: o laco de trieno nao aloca nada e so manda
+    // reserva memoria e copia o dataset uma vez so: o laco de treino nao aloca nada e so manda
     // os indices embaralhados de cada epoca
     MemoriaGPU<float> d_parametros(d.total, "cudaMalloc parametros");
     MemoriaGPU<float> d_gradientes(d.total, "cudaMalloc gradientes");

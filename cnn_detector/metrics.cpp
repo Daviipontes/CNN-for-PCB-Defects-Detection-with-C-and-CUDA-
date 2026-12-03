@@ -45,7 +45,7 @@ Metrics metrics(const std::vector<std::vector<Box>>& predictions,
     }
 
     // recall de localizacao e acerto de classe: casa so pela geometria, por ordem de confianca, sem olhar a classe.
-    // assim da pra sepra erro de caixa de erro de classe
+    // assim da pra separar erro de caixa de erro de classe
     for (size_t image = 0; image < truth.size(); ++image) {
         auto ranked = predictions[image];
         std::stable_sort(ranked.begin(), ranked.end(), [](const Box& a, const Box& b) {

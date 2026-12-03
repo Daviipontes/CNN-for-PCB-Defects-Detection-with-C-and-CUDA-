@@ -56,7 +56,7 @@ std::vector<float> treinarMLP(ModeloMLP& modelo,
     const int nParametros = static_cast<int>(d.total);
     const int lote = std::min(config.tamanhoLote, amostras);
 
-    // reserva memoria e copia o dataset uma vez so: o laco de trieno nao aloca nada e so manda
+    // reserva memoria e copia o dataset uma vez so: o laco de treino nao aloca nada e so manda
     // os indices embaralhados de cada epoca
     MemoriaGPU<float> d_parametros(d.total, "cudaMalloc parametros");
     MemoriaGPU<float> d_gradientes(d.total, "cudaMalloc gradientes");

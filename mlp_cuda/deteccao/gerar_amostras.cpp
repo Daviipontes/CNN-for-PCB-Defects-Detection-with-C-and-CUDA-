@@ -30,7 +30,7 @@ constexpr float FRACAO_TESTE = 0.2f;
 constexpr unsigned SEMENTE = 42;
 constexpr int VARIACOES = 2;
 constexpr int NEGATIVAS_ALEATORIAS = 8;
-// a caixa do candidato inclui a dilatacao e fica bem maior q o defeito, entao o iou é baixo mesmo qaundo
+// a caixa do candidato inclui a dilatacao e fica bem maior q o defeito, entao o iou é baixo mesmo quando
 // o candidato ta certo
 constexpr float IOU_CANDIDATO = 0.1f;
 
@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
                 const std::vector<std::uint8_t> bruto = zip.ler(imagens[k].xml);
                 const Anotacao nota = lerAnotacao(std::string(bruto.begin(), bruto.end()));
                 const std::string relImagem = "images/" + imagens[k].pasta + "/" + nota.arquivoImagem;
-                // placa nn_*.jpg corresponde a referencia pcb_used/nn.jpg
+                // placa NN_*.jpg corresponde a referencia PCB_USED/NN.JPG
                 const std::string relRef = "PCB_USED/" + nota.arquivoImagem.substr(0, 2) + ".JPG";
                 if (!referencias.count(relRef))
                     referencias[relRef] = decodificarCinza(zip.ler(raiz + relRef), relRef);

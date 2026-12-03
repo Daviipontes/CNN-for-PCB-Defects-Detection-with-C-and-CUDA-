@@ -460,7 +460,7 @@ KERNEL void kDb(size_t n, const float* dy, float* db, int B, int OH, int OW) {
 #endif
 
 #ifdef PCB_USE_CUDNN
-// o grafo do cudnn so faz a convoluacao, o vies é somado depois
+// o grafo do cudnn so faz a convolucao, o vies é somado depois
 KERNEL void addConvBias(size_t n, const float* bias, float* output, int filters, int spatial) {
     INDEX { output[i] += bias[(i / spatial) % filters]; }
 }

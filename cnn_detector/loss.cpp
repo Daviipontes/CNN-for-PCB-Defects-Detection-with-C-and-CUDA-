@@ -236,7 +236,7 @@ void assignNeighbors(const std::vector<Point>& points, std::vector<int>& assigne
 }
 
 // 1a passada: cada objeto reserva um ponto so dele sem sobrescrever ninguem
-// 2a passada: os vizinhos 3x3 livres desse ponto tambme viram positivos
+// 2a passada: os vizinhos 3x3 livres desse ponto tambem viram positivos
 std::vector<int> assignTargets(const std::vector<Point>& points,
                                const std::vector<Box>& targets) {
     if (targets.size() > points.size()) {

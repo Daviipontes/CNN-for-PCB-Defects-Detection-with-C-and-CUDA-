@@ -6,7 +6,7 @@
 // saida[c] = soma das linhas de x na coluna c (gradiente do vies). x: [linhas x colunas]
 void somaColunas(const float* X, float* saida, int linhas, int colunas);
 
-// perda mse junto com o gradeinte da saida (saida linear):
+// perda mse junto com o gradiente da saida (saida linear):
 //   delta = 2 * (previsto - alvo) / n
 // e soma os erros quadraticos em *somaerros (zera antes da 1a chamada)
 void perdaMSE(const float* previsto, const float* alvo, float* delta, int n, float* somaErros);

@@ -1,4 +1,4 @@
-#line 1 "/home/davi/CNN-for-PCB-Defects-Detection-with-C-and-CUDA-/mlp_cuda/gpu/gemm.cu"
+#line 1 "/tmp/claude-1000/-home-luccadallolio-estudos/4dc9c261-eee7-45ab-88ce-745da8263015/scratchpad/fix/mlp_cuda/gpu/gemm.cu"
 #include "gpu/gemm.h"
 
 #include "gpu/ativacoes.cuh"

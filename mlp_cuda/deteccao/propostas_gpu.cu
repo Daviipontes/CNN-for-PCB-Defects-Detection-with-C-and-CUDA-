@@ -35,7 +35,7 @@ __global__ void dilatarColunas(const unsigned char* entrada, unsigned char* said
     saida[y * largura + x] = m;
 }
 
-// raii em cima do cudaevent_t
+// evento cuda que se destroi sozinho ao sair do escopo, ate se der excecao
 struct Evento {
     cudaEvent_t e;
     Evento() { verificarCUDA(cudaEventCreate(&e), "cudaEventCreate"); }

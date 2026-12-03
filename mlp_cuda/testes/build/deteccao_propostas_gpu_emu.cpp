@@ -1,4 +1,4 @@
-#line 1 "/home/davi/CNN-for-PCB-Defects-Detection-with-C-and-CUDA-/mlp_cuda/deteccao/propostas_gpu.cu"
+#line 1 "/tmp/claude-1000/-home-luccadallolio-estudos/4dc9c261-eee7-45ab-88ce-745da8263015/scratchpad/fix/mlp_cuda/deteccao/propostas_gpu.cu"
 #include "deteccao/propostas.h"
 
 #include "gpu/cuda_util.h"
@@ -36,7 +36,7 @@ __global__ void dilatarColunas(const unsigned char* entrada, unsigned char* said
     saida[y * largura + x] = m;
 }
 
-// raii em cima do cudaevent_t
+// evento cuda que se destroi sozinho ao sair do escopo, ate se der excecao
 struct Evento {
     cudaEvent_t e;
     Evento() { verificarCUDA(cudaEventCreate(&e), "cudaEventCreate"); }

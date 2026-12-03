@@ -223,7 +223,7 @@ void Network::update(float lr, float clip) {
             norm += double(g) * g;
         }
     }
-    // clipping pela norma global pra nao dar passo gigante no incio do treino
+    // clipping pela norma global pra nao dar passo gigante no inicio do treino
     float scale = norm > clip * clip ? clip / std::sqrt(norm) : 1;
     ++steps;
     for (auto* p : parameters()) {
