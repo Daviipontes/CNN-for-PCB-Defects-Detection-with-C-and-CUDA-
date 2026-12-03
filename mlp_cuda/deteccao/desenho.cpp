@@ -24,7 +24,7 @@ void desenharDeteccoes(const std::string& imagem, const std::vector<Deteccao>& d
         std::snprintf(texto, sizeof texto, "%s %.2f", NOMES_CLASSES[d.classe], d.confianca);
         int base = 0;
         const cv::Size t = cv::getTextSize(texto, cv::FONT_HERSHEY_SIMPLEX, escala, 2, &base);
-        // Rotulo acima da caixa; se nao couber, dentro dela.
+        // rotulo em cima da caixa, se nao couber vai dentro
         const int y = a.y - t.height - base >= 0 ? a.y : a.y + t.height + base;
         cv::rectangle(img, {a.x, y - t.height - base}, {a.x + t.width, y}, cor, cv::FILLED);
         cv::putText(img, texto, {a.x, y - base}, cv::FONT_HERSHEY_SIMPLEX, escala, {0, 0, 0}, 2);

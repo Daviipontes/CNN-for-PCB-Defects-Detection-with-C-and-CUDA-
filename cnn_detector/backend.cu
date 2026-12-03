@@ -9,8 +9,8 @@
 #include <stdexcept>
 #include <string>
 
-// O mesmo arquivo gera os dois backends: com nvcc, KERNEL e um __global__ com uma thread por
-// elemento; com g++, o mesmo corpo roda num laco sequencial, para verificacao sem GPU.
+// o mesmo arquivo gera os dois backends: no nvcc o kernel vira __global__ (uma thread por elemento),
+// no g++ o mesmo corpo roda num laco sequencial pra testar sem gpu
 #ifdef __CUDACC__
 #include <cuda_runtime.h>
 #ifdef PCB_USE_CUDNN
@@ -91,7 +91,7 @@ struct GraphPlan {
 
 void graphConvolution(Direction direction, const float* x, const float* w, const float* y,
                       int B, int C, int H, int W, int O, int K, int S) {
-    // Montar e finalizar um plano cuDNN custa caro: um plano por forma e direcao, reutilizado.
+    // montar plano do cudnn é caro, entao guarda um por forma e direcao e reaproveita
     static std::map<std::array<int, 8>, std::unique_ptr<GraphPlan>> cache;
     struct Workspace {
         void* pointer = nullptr;
@@ -146,7 +146,7 @@ void graphConvolution(Direction direction, const float* x, const float* w, const
         op.set(a.y, CUDNN_TYPE_BACKEND_DESCRIPTOR, p->y.raw);
         op.set(a.conv, CUDNN_TYPE_BACKEND_DESCRIPTOR, p->conv.raw);
         op.set(a.alpha, CUDNN_TYPE_FLOAT, 1.0f);
-        // beta=1 no backward: acumula sobre gradientes de outros ramos da FPN, como os kernels manuais.
+        // beta=1 no backward pra acumular com os outros ramos da fpn, igual os kernels manuais
         op.set(a.beta, CUDNN_TYPE_FLOAT, direction == Forward ? 0.0f : 1.0f);
         op.finish();
 
@@ -323,7 +323,7 @@ BufferPtr zeros(size_t n) {
     return b;
 }
 
-// Convolucao direta: uma thread por elemento de saida, sem memoria compartilhada.
+// conv direta, uma thread por saida, sem memoria compartilhada
 KERNEL void kConv(size_t n, const float* x, const float* w, const float* b, float* y,
                   int C, int H, int W, int O, int K, int S, int OH, int OW) {
     INDEX {
@@ -343,7 +343,7 @@ KERNEL void kConv(size_t n, const float* x, const float* w, const float* b, floa
     }
 }
 
-// Uma thread por elemento de entrada soma as contribuicoes de todos os filtros: sem atomicas.
+// uma thread por elemento de entrada soma a contribuicao de todos os filtros, sem atomicas
 KERNEL void kDx(size_t n, const float* w, const float* dy, float* dx,
                 int C, int H, int W, int O, int K, int S, int OH, int OW) {
     INDEX {
@@ -370,8 +370,7 @@ KERNEL void kDx(size_t n, const float* w, const float* dy, float* dx,
 #ifdef __CUDACC__
 constexpr int ReductionThreads = 128;
 
-// Um bloco por peso ou vies: cada thread acumula uma parte do lote e a reducao em arvore
-// na memoria compartilhada combina as somas sem atomicas.
+// um bloco por peso/vies: cada thread soma um pedaco do lote e a reducao em arvore na shared junta tudo, sem atomicas
 __device__ float blockSum(float partial) {
     __shared__ float sums[ReductionThreads];
     sums[threadIdx.x] = partial;
@@ -427,7 +426,7 @@ __global__ void reduceBias(const float* outputGrad, float* biasGrad,
     }
 }
 #else
-// Referencia sequencial usada pelo backend CPU.
+// referencia sequencial pro backend cpu
 KERNEL void kDw(size_t n, const float* x, const float* dy, float* dw,
                 int B, int C, int H, int W, int O, int K, int S, int OH, int OW) {
     INDEX {
@@ -461,7 +460,7 @@ KERNEL void kDb(size_t n, const float* dy, float* db, int B, int OH, int OW) {
 #endif
 
 #ifdef PCB_USE_CUDNN
-// O grafo cuDNN executa so a convolucao; o vies e somado a parte.
+// o grafo do cudnn so faz a convoluacao, o vies é somado depois
 KERNEL void addConvBias(size_t n, const float* bias, float* output, int filters, int spatial) {
     INDEX { output[i] += bias[(i / spatial) % filters]; }
 }
@@ -551,7 +550,7 @@ KERNEL void kUp(size_t n, const float* x, float* y, int H, int W) {
     }
 }
 
-// Upsampling por vizinho mais proximo: o backward soma os quatro gradientes de cada pixel.
+// upsampling por vizinho mais proximo, no backward soma os 4 gradientes de cada pixel
 KERNEL void kUpBack(size_t n, const float* dy, float* dx, int H, int W) {
     INDEX {
         int x = i % W, y = (i / W) % H, bc = i / (W * H);

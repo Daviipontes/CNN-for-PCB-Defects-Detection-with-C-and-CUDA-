@@ -23,7 +23,7 @@ std::vector<std::uint8_t> mascaraCPU(const ImagemCinza& placa, const ImagemCinza
     for (size_t i = 0; i < n; ++i)
         limiarizada[i] = std::abs(int(placa.pixels[i]) - int(referencia.pixels[i])) > p.limiar;
 
-    // Dilatacao separavel: maximo na linha e depois na coluna (equivale ao quadrado).
+    // dilatacao separavel: max na linha e depois na coluna (da o mesmo q o quadrado)
     for (int y = 0; y < A; ++y)
         for (int x = 0; x < L; ++x) {
             std::uint8_t m = 0;

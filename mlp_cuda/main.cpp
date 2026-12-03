@@ -18,8 +18,8 @@ static int lerInteiro(const char* texto, const char* nome) {
     throw std::runtime_error(std::string(nome) + " deve ser um numero inteiro: " + texto);
 }
 
-// Uso: ./mlp_cuda [arquivo_zip=../archive.zip] [epocas=100] [tamanho_lote=32]
-// Grava as previsoes do conjunto de teste em ./saida.csv (nome fixo).
+// uso: ./mlp_cuda [arquivo_zip=../archive.zip] [epocas=100] [tamanho_lote=32]
+// grava as previsoes do teste em ./saida.csv (nome fixo)
 int main(int argc, char** argv) {
     if (argc > 4) {
         std::cerr << "Uso: " << argv[0] << " [arquivo_zip] [epocas] [tamanho_lote]\n";
@@ -44,7 +44,7 @@ int main(int argc, char** argv) {
         std::cout << "Treino: " << treino.amostras << " amostras | Teste: " << teste.amostras
                   << " amostras | Entradas: " << treino.dimensao << " | Classes: " << treino.classes << '\n';
 
-        // Saida linear treinada com MSE sobre alvos one-hot; a classe prevista e a maior saida.
+        // saida linear treinada com mse em one-hot, a classe prevista é a maior saida
         ModeloMLP modelo = criarMLP({treino.dimensao, 128, 64, treino.classes}, Ativacao::Tanh, 42);
 
         inicializarCUDA();

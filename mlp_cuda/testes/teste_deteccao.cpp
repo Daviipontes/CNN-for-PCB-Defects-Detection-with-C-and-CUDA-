@@ -1,5 +1,5 @@
-// Testes do detector (deteccao/), emulados na CPU: geometria da janela, pos-processamento,
-// mascara da GPU igual a da CPU, componentes conectados e leitura/gravacao dos arquivos.
+// testes do detector emulados na cpu: geometria da janela, pos-processamento, mascara gpu = cpu,
+// componentes conectados e leitura/gravacao dos arquivos
 #include "deteccao/arquivos.h"
 #include "deteccao/aumento.h"
 #include "deteccao/janela.h"

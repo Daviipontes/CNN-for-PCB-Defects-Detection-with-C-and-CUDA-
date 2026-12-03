@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <vector>
 
-// Pesos, ativacoes, gradientes e o conjunto de dados ficam na GPU durante todo o treino.
+// pesos, ativacoes, gradientes e dataset ficam na gpu o treino todo
 
 void inicializarCUDA() {
     verificarCUDA(cudaFree(0), "Inicializacao do CUDA");
@@ -25,7 +25,7 @@ ModeloMLP criarMLP(const std::vector<int>& camadas, Ativacao ativacao, unsigned 
     const Deslocamentos d = calcularDeslocamentos(camadas);
     modelo.parametros.assign(d.total, 0.0f);
 
-    // He para ReLU (desvio = sqrt(2 / entradas)); LeCun para tanh/sigmoide (sqrt(1 / entradas)).
+    // he pra relu (desvio = sqrt(2 / entradas)) e lecun pra tanh/sigmoide (sqrt(1 / entradas))
     std::mt19937 gerador(semente);
     const float ganho = (ativacao == Ativacao::ReLU) ? 2.0f : 1.0f;
     for (size_t l = 0; l + 1 < camadas.size(); ++l) {
@@ -56,8 +56,8 @@ std::vector<float> treinarMLP(ModeloMLP& modelo,
     const int nParametros = static_cast<int>(d.total);
     const int lote = std::min(config.tamanhoLote, amostras);
 
-    // Memoria reservada e dataset copiado uma unica vez: o laco de treino nao aloca e so
-    // envia os indices embaralhados de cada epoca.
+    // reserva memoria e copia o dataset uma vez so: o laco de trieno nao aloca nada e so manda
+    // os indices embaralhados de cada epoca
     MemoriaGPU<float> d_parametros(d.total, "cudaMalloc parametros");
     MemoriaGPU<float> d_gradientes(d.total, "cudaMalloc gradientes");
     MemoriaGPU<float> d_m(d.total, "cudaMalloc estado do otimizador (m)");
@@ -68,7 +68,7 @@ std::vector<float> treinarMLP(ModeloMLP& modelo,
     MemoriaGPU<int> d_ordem(amostras, "cudaMalloc ordem das amostras");
     MemoriaGPU<float> d_somaErros(1, "cudaMalloc soma dos erros");
     AtivacoesGPU rede(camadas, lote);
-    // deltas[l] = dPerda/dZ da camada l (mesmo formato de ativacoes[l]); deltas[0] nao e usado.
+    // deltas[l] = dperda/dz da camada l (mesmo formato de ativacoes[l]), deltas[0] nao é usado
     std::vector<MemoriaGPU<float>> deltas;
     for (size_t l = 0; l <= L; ++l)
         deltas.emplace_back((size_t)lote * (l == 0 ? 1 : camadas[l]), "cudaMalloc deltas");
@@ -106,11 +106,11 @@ std::vector<float> treinarMLP(ModeloMLP& modelo,
             perdaMSE(rede.ativacoes[L].get(), d_alvosLote.get(), deltas[L].get(), linhas * nSaida,
                      d_somaErros.get());
 
-            // Retropropagacao, da ultima camada para a primeira:
-            //   dW[l]    = A[l]^T * delta[l+1]                 (GEMM com A transposta)
+            // backward da ultima camada pra primeira:
+            //   dw[l]    = a[l]^t * delta[l+1]                 (gemm com a transposta)
             //   db[l]    = soma no lote de delta[l+1]          (soma por coluna)
-            //   delta[l] = (delta[l+1] * W[l]^T) * f'(A[l])    (GEMM com W transposta + derivada)
-            // Todas as camadas usam os pesos de antes da atualizacao.
+            //   delta[l] = (delta[l+1] * w[l]^t) * f'(a[l])    (gemm com w transposta + derivada)
+            // todas as camadas usam os pesos de antes da atualizacao
             for (size_t l = L; l-- > 0;) {
                 const int nIn = camadas[l], nOut = camadas[l + 1];
                 gemm(rede.ativacoes[l].get(), deltas[l + 1].get(), G + d.W[l], nIn, nOut, linhas,
@@ -127,7 +127,7 @@ std::vector<float> treinarMLP(ModeloMLP& modelo,
                             config.taxaAprendizado, passo);
         }
 
-        // Unico ponto em que a CPU espera a GPU durante a epoca: leitura da perda.
+        // unico ponto onde a cpu espera a gpu na epoca: ler a perda
         float somaErros = 0.0f;
         verificarCUDA(cudaMemcpy(&somaErros, d_somaErros.get(), sizeof(float),
                                  cudaMemcpyDeviceToHost), "cudaMemcpy perda GPU -> CPU");
@@ -147,7 +147,7 @@ std::vector<float> preverMLP(const ModeloMLP& modelo, const std::vector<float>& 
     const int amostras = contarAmostras(entradas, nEntrada, "entradas");
     const Deslocamentos d = calcularDeslocamentos(camadas);
 
-    // Processa em pedacos de ate 1024 amostras para limitar a memoria das ativacoes.
+    // processa em pedacos de ate 1024 amostras pra limitar a memoria das ativacoes
     const int pedaco = std::min(amostras, 1024);
     MemoriaGPU<float> d_parametros(d.total, "cudaMalloc parametros");
     AtivacoesGPU rede(camadas, pedaco);

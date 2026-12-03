@@ -8,15 +8,14 @@
 #include <string>
 #include <vector>
 
-// Le entradas de um .zip sob demanda (o archive.zip tem ~2 GB: nada e carregado por inteiro).
-// Suporta os metodos "armazenado" e "deflate" e o campo extra zip64 das entradas.
-// Se o caminho for uma pasta, le os arquivos dela com os mesmos nomes relativos.
+// le entradas do .zip sob demanda (o archive.zip tem ~2 gb, nada carrega inteiro). suporta armazenado, deflate e zip64.
+// se o caminho for uma pasta le os arquivos dela com os mesmos nomes relativos
 class LeitorZip {
 public:
-    // Lanca std::runtime_error se o arquivo nao for um zip valido.
+    // lanca runtime_error se nao for zip valido
     explicit LeitorZip(const std::string& caminho);
 
-    // Somente arquivos; entradas de diretorio ficam de fora.
+    // so arquivos, diretorios ficam de fora
     std::vector<std::string> nomes() const;
 
     std::vector<std::uint8_t> ler(const std::string& nome);

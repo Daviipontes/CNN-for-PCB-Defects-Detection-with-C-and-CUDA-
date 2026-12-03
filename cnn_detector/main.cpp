@@ -27,10 +27,11 @@ float parseReal(const char* text) {
 }
 
 TrainingConfig trainingArguments(int argc, char** argv) {
-    if (argc < 5 || argc > 16) {
+    if (argc < 5 || argc > 20) {
         throw std::runtime_error(
             "train ROOT SPLITS OUT [epochs=50] [tile=256] [batch=4] "
-            "[overlap=64] [lr=0.001] [resume.bin] [--backend=manual|cudnn] [--profile] [--cache-images] [--quality-score] [--p2]");
+            "[overlap=64] [lr=0.001] [resume.bin] [--backend=manual|cudnn] [--profile] [--cache-images] "
+            "[--quality-score] [--p2] [--val-every=1] [--negatives=3] [--no-hard-negatives]");
     }
     TrainingConfig config;
     config.datasetRoot = argv[2];
@@ -45,6 +46,12 @@ TrainingConfig trainingArguments(int argc, char** argv) {
             config.qualityScore = true;
         } else if (option == "--profile") {
             config.profile = true;
+        } else if (option.rfind("--val-every=", 0) == 0) {
+            config.validateEvery = parseInteger(option.c_str() + 12);
+        } else if (option.rfind("--negatives=", 0) == 0) {
+            config.negativesPerPositive = parseInteger(option.c_str() + 12);
+        } else if (option == "--no-hard-negatives") {
+            config.hardNegatives = false;
         } else if (option == "--cache-images") {
             config.cacheImages = true;
         } else if (option == "--backend=manual") {

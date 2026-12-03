@@ -12,9 +12,8 @@
 #include <string>
 #include <vector>
 
-// Uso: ./treinar_detector [pasta_amostras=.] [epocas=30] [tamanho_lote=32]
-// Grava modelo_detector.bin. Mesma rede e mesmo treino do classificador; so a saida muda:
-// 6 classes -> 11 valores (ver SAIDAS em janela.h).
+// uso: ./treinar_detector [pasta_amostras=.] [epocas=30] [tamanho_lote=32]
+// grava modelo_detector.bin. mesma rede e treino do classificador, so muda a saida: 6 classes -> 11 valores
 
 namespace {
 
@@ -27,7 +26,7 @@ int lerInteiro(const char* texto, const char* nome) {
     throw std::runtime_error(std::string(nome) + " deve ser um numero inteiro: " + texto);
 }
 
-// IoU entre caixas (xc, yc, w, h) relativas a janela, sem cortar nas bordas da janela.
+// iou entre caixas (xc, yc, w, h) relativas a janela, sem cortar na borda
 float iouRelativo(const float* a, const float* b) {
     const float iw = std::min(a[0] + a[2] / 2, b[0] + b[2] / 2) - std::max(a[0] - a[2] / 2, b[0] - b[2] / 2);
     const float ih = std::min(a[1] + a[3] / 2, b[1] + b[3] / 2) - std::max(a[1] - a[3] / 2, b[1] - b[3] / 2);

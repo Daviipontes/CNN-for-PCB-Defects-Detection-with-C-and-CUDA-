@@ -6,8 +6,8 @@
 #include <fstream>
 #include <stdexcept>
 
-// Formato: assinatura de 4 bytes, cabecalho int32 e dados brutos na ordem de bytes da CPU que
-// gravou (little-endian em x86/ARM). Nao e portavel entre arquiteturas big-endian.
+// formato: assinatura de 4 bytes, cabecalho int32 e dados crus na ordem de bytes da cpu q gravou
+// (little-endian no x86/arm), nao funciona em big-endian
 
 namespace {
 

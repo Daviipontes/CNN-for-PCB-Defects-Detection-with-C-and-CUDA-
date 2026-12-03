@@ -7,11 +7,11 @@
 #include <string>
 #include <vector>
 
-// Geradas na CPU por gerar_amostras: a maquina com GPU so precisa deste arquivo para treinar.
+// gerado na cpu pelo gerar_amostras, a maquina com gpu so precisa disso pra treinar
 struct Amostras {
     int n = 0;
-    std::vector<std::uint8_t> recortes;  // [n x LADO_RECORTE^2]
-    std::vector<float> alvos;            // [n x SAIDAS]
+    std::vector<std::uint8_t> recortes;  // [n x lado_recorte^2]
+    std::vector<float> alvos;            // [n x saidas]
 };
 
 void salvarAmostras(const std::string& caminho, const Amostras& a);

@@ -1,4 +1,4 @@
-"""Smoke test independente de bibliotecas Python: dataset PNG/VOC com multiplos objetos."""
+"""smoke test sem depender de lib python: dataset png/voc com varios objetos"""
 import csv
 from pathlib import Path
 import struct
@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory(prefix="pcb-cnn-cli-") as tmp:
     for group in range(1, 5):
         name = f"{group:02d}_sample"
         (root / "images" / "Missing_hole" / f"{name}.png").write_bytes(png())
-        # Duas classes na mesma imagem; a segunda difere da pasta.
+        # duas classes na mesma imagem, a segunda diferente da pasta
         xml = f"<annotation><filename>{name}.png</filename>"
         for cls, coords in [("missing_hole", (6, 6, 13, 14)), ("short", (19, 17, 27, 28))]:
             xml += f"<object><name>{cls}</name><bndbox>" + "".join(f"<{k}>{v}</{k}>" for k, v in zip(("xmin", "ymin", "xmax", "ymax"), coords)) + "</bndbox></object>"

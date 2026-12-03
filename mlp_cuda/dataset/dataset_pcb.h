@@ -6,9 +6,8 @@
 #include <string>
 #include <vector>
 
-// Le o archive.zip sem extrair (ou a pasta ja extraida). Cada <bndbox> vira uma amostra (ver
-// recortesDaImagem) e a classe e a pasta em Annotations/. A divisao treino/teste e por imagem,
-// estratificada por classe: defeitos da mesma foto nunca aparecem nos dois conjuntos.
+// le o archive.zip sem extrair (ou a pasta ja extraida). cada <bndbox> vira uma amostra e a classe é a pasta.
+// divisao treino/teste por imagem e estratificada por classe, defeitos da mesma foto nunca caem nos dois conjuntos
 struct DatasetPCB {
     Dados treino, teste;
     std::vector<std::string> classes;  // nome de cada classe (indice = rotulo)

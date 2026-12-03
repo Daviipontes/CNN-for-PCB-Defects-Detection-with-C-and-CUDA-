@@ -12,7 +12,7 @@ struct Image {
     int w = 0, h = 0;
     std::vector<uint8_t> pixels;
 };
-// Desativado, nao guarda nada: a referencia devolvida por load() vale ate a proxima chamada.
+// desativado nao guarda nada: a ref q o load() devolve so vale ate a proxima chamada
 class ImageCache {
 public:
     explicit ImageCache(bool enabled) : enabled_(enabled) {}
@@ -28,32 +28,35 @@ private:
 };
 struct Record {
     std::string image, xml;
-    std::string group;  // Placa-base; imagens do mesmo grupo nunca ficam em conjuntos diferentes.
+    std::string group;  // placa-base, mesmo grupo nunca fica em conjuntos diferentes
     std::vector<Box> boxes;
 };
 struct Tile {
     int x, y, side;
-    int validW, validH;  // Parte dentro da imagem; o restante do tile e padding zero.
-    std::vector<Box> boxes;  // Coordenadas do tile, recortadas a parte visivel.
+    int validW, validH;  // parte dentro da imagem, o resto do tile é padding zero
+    std::vector<Box> boxes;  // coords do tile, cortadas na parte visivel
 };
 Image readImage(const std::string& path);
 Record readAnnotation(const std::string& xmlPath, const std::string& relativeXml = "");
 std::vector<Record> readManifest(const std::string& root, const std::string& manifest);
 void prepare(const std::string& root, const std::string& out, unsigned seed = 42);
+// se sobrar menos q essa fracao da area no tile, a caixa cortada vira regiao ignorada
+constexpr float MinVisibleFraction = 0.5f;
+// tile de lado `side` com canto em (x, y), caixas cortadas na parte visivel
+Tile cropTile(const Image& image, const std::vector<Box>& boxes, int x, int y, int side);
 std::vector<Tile> tiles(const Image& image, const std::vector<Box>& boxes, int side, int overlap);
-// Flips e transposicao geram as 8 orientacoes multiplas de 90 graus; contraste e brilho
-// alteram so os pixels. O valor padrao e a identidade.
+// flips + transposicao dao as 8 orientacoes de 90 graus, contraste e brilho so mexem nos pixels. o padrao é identidade
 struct Augmentation {
     bool flipX = false, flipY = false, transpose = false;
     float contrast = 1, brightness = 0;
 };
-// Escreve pela CPU: chame sync() uma vez antes de preencher o lote.
+// escreve pela cpu, chama sync() uma vez antes de encher o lote
 void putTile(const Image& image, const Tile& tile, TensorPtr input, int batch,
              const Augmentation& augmentation = {});
-// Mesma transformacao geometrica de putTile, aplicada as caixas do tile.
+// mesma transformacao geometrica dos pixels so q nas caixas do tile
 std::vector<Box> transformBoxes(const Tile& tile, const Augmentation& augmentation);
 enum ProposalStage { Raw, Confidence, TileNms, TileLimit, ImageNms, ImageLimit, ProposalStageCount };
-// Caixas que sobrevivem a cada etapa; usado por evaluate --proposal-recall.
+// caixas q sobram em cada etapa, usado no evaluate --proposal-recall
 using ProposalTrace = std::array<std::vector<Box>, ProposalStageCount>;
 
 std::vector<Box> infer(Network& net, const Image& image, int side, int overlap, float threshold = .05f,

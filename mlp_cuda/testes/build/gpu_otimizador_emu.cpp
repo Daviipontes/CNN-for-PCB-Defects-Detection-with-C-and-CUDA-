@@ -34,7 +34,7 @@ void passoOtimizador(Otimizador tipo, float* p, float* m, float* v, const float*
     const int blocos = (n + 255) / 256;
     if (tipo == Otimizador::Adam) {
         const float beta1 = 0.9f, beta2 = 0.999f, eps = 1e-8f;
-        // As correcoes de vies so dependem do passo: calculadas uma vez na CPU, nao por thread.
+        // correcao de vies so depende do passo, entao calcula uma vez na cpu e nao por thread
         const float c1 = 1.0f - std::pow(beta1, static_cast<float>(passo));
         const float c2 = 1.0f - std::pow(beta2, static_cast<float>(passo));
         emu::launch(dim3(blocos), dim3(256), [&]{ kernelAdam(p, m, v, g, n, taxa, beta1, beta2, eps, c1, c2); });

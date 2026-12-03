@@ -6,7 +6,7 @@
 
 namespace {
 
-// Uma thread por pixel nos tres kernels.
+// uma thread por pixel nos 3 kernels
 __global__ void diferencaLimiar(const unsigned char* placa, const unsigned char* ref,
                                 unsigned char* saida, int n, int limiar) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
@@ -35,7 +35,7 @@ __global__ void dilatarColunas(const unsigned char* entrada, unsigned char* said
     saida[y * largura + x] = m;
 }
 
-// RAII sobre cudaEvent_t.
+// raii em cima do cudaevent_t
 struct Evento {
     cudaEvent_t e;
     Evento() { verificarCUDA(cudaEventCreate(&e), "cudaEventCreate"); }

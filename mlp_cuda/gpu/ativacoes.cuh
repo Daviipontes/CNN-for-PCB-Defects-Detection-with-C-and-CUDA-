@@ -1,7 +1,7 @@
 #ifndef GPU_ATIVACOES_CUH
 #define GPU_ATIVACOES_CUH
 
-// Codigo de dispositivo: inclua apenas em arquivos .cu.
+// codigo de device, so inclui em .cu
 
 #include "processamento.h"
 
@@ -16,8 +16,7 @@ __device__ __forceinline__ float ativar(float x, Ativacao a) {
     }
 }
 
-// Derivada em funcao da saida y = f(z): o backward so precisa das ativacoes ja guardadas,
-// sem um buffer extra para z.
+// derivada em funcao da saida y = f(z): o backward usa as ativacoes q ja tao guardadas e nao precisa de buffer pro z
 __device__ __forceinline__ float derivadaPelaSaida(float y, Ativacao a) {
     switch (a) {
         case Ativacao::Sigmoide: return y * (1.0f - y);

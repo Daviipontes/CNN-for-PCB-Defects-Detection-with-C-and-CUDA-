@@ -15,18 +15,14 @@
 #include <string>
 #include <vector>
 
-// Uso: ./gerar_amostras [arquivo_zip=../archive.zip] [pasta_saida=.]
-// Saidas: amostras_treino.bin, amostras_teste.bin e lista_teste.txt (entrada do detectar).
-// Roda so na CPU.
-//
-// A divisao treino/teste repete a do classificador (carregarPCB): mesma semente, mesma ordem,
-// 20% das imagens de cada classe para teste.
-//
-// Amostras de cada imagem (alvo = [p, classe one-hot, caixa relativa a janela]):
-//  - positivas: janela da caixa anotada; 2 janelas de caixas deslocadas/redimensionadas ao acaso;
-//    janelas dos candidatos (propostas.h) que se sobrepoem a um defeito. Alvo: caixa anotada.
-//  - negativas (p = 0): candidatos sem defeito e janelas aleatorias longe dos defeitos.
-//    Alvo da caixa: a propria caixa de origem (a rede so precisa "nao mexer" nela).
+// uso: ./gerar_amostras [arquivo_zip=../archive.zip] [pasta_saida=.]
+// gera amostras_treino.bin, amostras_teste.bin e lista_teste.txt (entrada do detectar). so usa cpu
+// divisao treino/teste igual a do classificador: mesma semente, mesma ordem, 20% das imagens de cada classe pro teste
+// amostras por imagem (alvo = [p, classe one-hot, caixa relativa a janela]):
+//  - positivas: janela da caixa anotada, 2 janelas com a caixa deslocada/redimensionada e candidatos q pegam
+//    um defeito. alvo = caixa anotada
+//  - negativas (p = 0): candidatos sem defeito e janelas aleatorias longe dos defeitos. alvo da caixa = a
+//    propria caixa de origem (a rede so precisa nao mexer)
 
 namespace {
 
@@ -34,8 +30,8 @@ constexpr float FRACAO_TESTE = 0.2f;
 constexpr unsigned SEMENTE = 42;
 constexpr int VARIACOES = 2;
 constexpr int NEGATIVAS_ALEATORIAS = 8;
-// A caixa do candidato inclui a dilatacao e fica bem maior que o defeito: o IoU entre os dois
-// e baixo mesmo quando o candidato esta certo.
+// a caixa do candidato inclui a dilatacao e fica bem maior q o defeito, entao o iou é baixo mesmo qaundo
+// o candidato ta certo
 constexpr float IOU_CANDIDATO = 0.1f;
 
 struct ImagemAnotada {
@@ -80,7 +76,7 @@ private:
 
     float uniforme(float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); }
 
-    // Imita a imprecisao das caixas dos candidatos: centro deslocado e tamanho diferente.
+    // imita a imprecisao dos candidatos: centro deslocado e tamanho diferente
     Caixa variar(const Caixa& d, const ImagemCinza& img) {
         const float w = float(d.xmax - d.xmin), h = float(d.ymax - d.ymin);
         const float cx = 0.5f * (d.xmin + d.xmax) + uniforme(-0.3f, 0.3f) * w;
@@ -94,7 +90,7 @@ private:
         return c;
     }
 
-    // classe < 0: amostra negativa.
+    // classe < 0 = amostra negativa
     static void adicionar(const ImagemCinza& img, const Caixa& origem, const Caixa& alvo, int classe, Amostras& a) {
         const Janela j = janelaDaCaixa(origem, img.largura, img.altura);
         const size_t dim = LADO_RECORTE * LADO_RECORTE;
@@ -165,7 +161,7 @@ int main(int argc, char** argv) {
                 const std::vector<std::uint8_t> bruto = zip.ler(imagens[k].xml);
                 const Anotacao nota = lerAnotacao(std::string(bruto.begin(), bruto.end()));
                 const std::string relImagem = "images/" + imagens[k].pasta + "/" + nota.arquivoImagem;
-                // Placa NN_*.jpg corresponde a referencia PCB_USED/NN.JPG.
+                // placa nn_*.jpg corresponde a referencia pcb_used/nn.jpg
                 const std::string relRef = "PCB_USED/" + nota.arquivoImagem.substr(0, 2) + ".JPG";
                 if (!referencias.count(relRef))
                     referencias[relRef] = decodificarCinza(zip.ler(raiz + relRef), relRef);

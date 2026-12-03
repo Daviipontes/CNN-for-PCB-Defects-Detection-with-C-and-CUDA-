@@ -2,8 +2,8 @@
 
 #include "gpu/cuda_util.h"
 
-// Cada bloco cuida de 32 colunas com 8 grupos de linhas; threads consecutivas leem colunas
-// consecutivas (leitura coalescida) e as 8 somas parciais sao combinadas na memoria compartilhada.
+// cada bloco pega 32 colunas com 8 grupos de linhas, threads seguidas leem colunas seguidas (coalescido)
+// e as 8 somas parciais juntam na memoria compartilhada
 __global__ void kernelSomaColunas(const float* __restrict__ X, float* __restrict__ saida,
                                   int linhas, int colunas) {
     __shared__ float parcial[8][33];
@@ -30,8 +30,7 @@ void somaColunas(const float* X, float* saida, int linhas, int colunas) {
     verificarCUDA(cudaGetLastError(), "Lancamento do kernel de soma por coluna");
 }
 
-// Cada bloco soma seus erros quadraticos na memoria compartilhada (reducao em arvore) e uma
-// unica thread por bloco faz o atomicAdd no total.
+// cada bloco soma os erros quadraticos na shared (reducao em arvore) e so uma thread por bloco faz o atomicadd
 constexpr int THREADS_PERDA = 256;
 
 __global__ void kernelPerdaMSE(const float* __restrict__ previsto, const float* __restrict__ alvo,

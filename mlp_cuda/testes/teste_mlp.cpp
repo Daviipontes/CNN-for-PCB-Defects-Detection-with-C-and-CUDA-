@@ -1,11 +1,10 @@
-// Testes emulados na CPU:
-//  1. cada kernel comparado com uma versao simples em double;
-//  2. a implementacao de referencia (double) conferida por diferencas finitas;
-//  3. treinarMLP acompanhando a referencia passo a passo (mesma inicializacao, mesma ordem dos lotes,
-//     SGD e Adam, lote final incompleto);
-//  4. preverMLP, validacoes de entrada e convergencia em sin^2.
-// Os modulos .cu sao compilados como C++ por executar_testes.py (com a emulacao de CUDA) e
-// ligados a este teste; aqui so se incluem os cabecalhos, como em qualquer outro cliente.
+// testes emulados na cpu:
+//  1. cada kernel contra uma versao simples em double
+//  2. a referencia em double conferida por diferencas finitas
+//  3. o treino seguindo a referencia passo a passo (mesma init, mesma ordem dos lotes,
+//     sgd e adam, ultimo lote incompleto)
+//  4. previsao, validacao de entrada e convergencia em sin^2
+// os .cu compilam como c++ pelo executar_testes.py (com a emulacao) e linkam aqui, entao so inclui os headers
 #include "gpu/cuda_util.h"
 #include "gpu/gemm.h"
 #include "gpu/kernels_aux.h"
@@ -121,7 +120,7 @@ static void testeDemaisKernels() {
         }
         VERIFICAR(erro < 1e-4, "soma por coluna: erro %.1e", erro);
     }
-    {   // perda MSE (varios blocos)
+    {   // perda mse (varios blocos)
         const int n = 700;
         auto p = aleatorio(n), a = aleatorio(n);
         auto dp = paraGPU(p), da = paraGPU(a); MemoriaGPU<float> dd(n, "teste"), ds(1, "teste");
@@ -255,7 +254,7 @@ static void testeReferenciaDiferencasFinitas() {
 
 static void testeTreinoIgualReferencia(Otimizador tipo, Ativacao at, int lote, int epocas) {
     const std::vector<int> camadas = {1, 12, 7, 1};
-    const int amostras = 37;  // nao e multiplo do lote: exercita o ultimo lote incompleto
+    const int amostras = 37;  // nao é multiplo do lote, testa o ultimo lote incompleto
     std::vector<float> x, y;
     dadosSin2(amostras, x, y);
     ConfiguracaoTreino cfg;
@@ -305,7 +304,7 @@ static void testeTreinoIgualReferencia(Otimizador tipo, Ativacao at, int lote, i
 static void testePrever() {
     std::printf("preverMLP\n");
     ModeloMLP m = criarMLP({3, 20, 2}, Ativacao::Tanh, 5);
-    auto X = aleatorio(3 * 1500);  // mais de 1024 amostras: exercita os pedacos
+    auto X = aleatorio(3 * 1500);  // mais de 1024 amostras pra testar os pedacos
     auto P = preverMLP(m, X);
     Referencia ref(m);
     auto R = ref.propagar(std::vector<double>(X.begin(), X.end()), 1500).back();

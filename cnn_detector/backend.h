@@ -4,8 +4,7 @@
 
 namespace pcb {
 enum class ConvolutionBackend { Manual, CuDNN };
-// Memoria unificada no CUDA: a CPU pode ler e escrever `p` depois de sync().
-// No backend CPU, `p` e heap comum.
+// memoria unificada no cuda: a cpu le/escreve `p` depois do sync(). no backend cpu é heap normal
 struct Buffer {
     size_t n;
     float* p;
@@ -29,9 +28,8 @@ const char* backendName();
 void setConvolutionBackend(ConvolutionBackend backend);
 bool cuDNNAvailable();
 void fill(float* p, size_t n, float value);
-// NCHW; convolucao com padding K/2, stride S e K impar.
-// Os *Backward acumulam (+=) nos gradientes: um tensor usado por varios ramos da FPN
-// recebe a soma das contribuicoes. Zere os gradientes antes de cada passo.
+// nchw, padding k/2, stride s e k impar
+// os *backward acumulam (+=) pq um tensor usado por varios ramos da fpn recebe a soma de tudo. zera os grads antes de cada passo
 void convForward(const float* x, const float* w, const float* b, float* y,
                  int B, int C, int H, int W, int O, int K, int S);
 void convBackward(const float* x, const float* w, const float* dy,
@@ -43,7 +41,7 @@ void addForward(const float* a, const float* b, float* y, size_t n);
 void addBackward(const float* dy, float* da, float* db, size_t n);
 void upForward(const float* x, float* y, int B, int C, int H, int W);
 void upBackward(const float* dy, float* dx, int B, int C, int H, int W);
-// step comeca em 1 (correcao de vies); scale e o fator do clipping global, aplicado a g.
+// step comeca em 1 (correcao de vies), scale é o fator do clipping global q multiplica o g
 void adam(float* w, const float* g, float* m, float* v, size_t n,
           float lr, int step, float scale);
 }  // namespace pcb

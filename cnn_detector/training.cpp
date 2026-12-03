@@ -7,6 +7,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
+#include <numeric>
 #include <set>
 #include <stdexcept>
 
@@ -14,10 +16,11 @@ namespace pcb {
 namespace fs = std::filesystem;
 namespace {
 using Clock = std::chrono::steady_clock;
+constexpr int PositivePasses = 2;
 
 struct EpochProfile {
     bool enabled;
-    double read = 0, prepare = 0, forward = 0, loss = 0;
+    double read = 0, prepare = 0, mining = 0, forward = 0, loss = 0;
     double backward = 0, optimizer = 0, release = 0;
     size_t batches = 0;
 
@@ -59,6 +62,8 @@ void validateConfig(const TrainingConfig& config) {
     if (config.epochs < 1 || config.tileSide < 32 || config.tileSide > 4096 ||
         config.tileSide % 32 || config.batchSize < 1 || config.batchSize > 128 ||
         config.overlap < 0 || config.overlap >= config.tileSide ||
+        config.validateEvery < 1 || config.negativesPerPositive < 0 ||
+        config.negativesPerPositive > 16 ||
         !std::isfinite(config.learningRate) || config.learningRate <= 0) {
         throw std::runtime_error("Configuracao de treino invalida");
     }
@@ -77,7 +82,7 @@ void ensureSeparated(const std::vector<Record>& training,
     }
 }
 
-// PCBs nao tem orientacao preferida e a iluminacao varia entre fotos.
+// pcb nao tem orientacao preferida e a iluminacao muda entre fotos
 Augmentation randomAugmentation(std::mt19937& random) {
     std::uniform_real_distribution<float> contrast(.75f, 1.25f);
     std::uniform_real_distribution<float> brightness(-.1f, .1f);
@@ -90,23 +95,64 @@ Augmentation randomAugmentation(std::mt19937& random) {
     return augmentation;
 }
 
-std::vector<int> selectTiles(const std::vector<Tile>& candidates, std::mt19937& random) {
-    std::vector<int> selected;
-    std::vector<int> negatives;
-    for (size_t index = 0; index < candidates.size(); ++index) {
-        if (candidates[index].boxes.empty()) {
-            negatives.push_back(static_cast<int>(index));
-        } else {
-            selected.push_back(static_cast<int>(index));
+// inicio de um recorte de lado `side` q contem [low, high) dentro de [0, length).
+// se o defeito for maior q o tile o recorte fica dentro dele
+int randomStart(float low, float high, int length, int side, std::mt19937& random) {
+    const int maxStart = std::max(0, length - side);
+    int first = std::clamp(int(std::ceil(high)) - side, 0, maxStart);
+    int last = std::clamp(int(std::floor(low)), 0, maxStart);
+    if (first > last) std::swap(first, last);
+    return std::uniform_int_distribution<int>(first, last)(random);
+}
+
+// maior logit de classe em qq posicao do recorte: qnto maior, mais o modelo confunde esse fundo com defeito.
+// so forward, sem backward e sem aumento
+std::vector<float> backgroundScores(Network& network, const Image& image,
+                                    const std::vector<Tile>& crops, int side, int maxBatch) {
+    std::vector<float> scores;
+    for (size_t start = 0; start < crops.size(); start += maxBatch) {
+        const int batchSize = std::min(size_t(maxBatch), crops.size() - start);
+        auto input = std::make_shared<Tensor>(batchSize, 1, side, side);
+        sync();
+        for (int batch = 0; batch < batchSize; ++batch) {
+            putTile(image, crops[start + batch], input, batch);
+        }
+        Tape tape;
+        const auto levels = network.forward(input, tape);
+        for (int batch = 0; batch < batchSize; ++batch) {
+            float best = -std::numeric_limits<float>::infinity();
+            for (const Level& level : levels) {
+                const size_t perImage = size_t(Classes) * level.cls->h * level.cls->w;
+                const float* logits = level.cls->value->p + batch * perImage;
+                best = std::max(best, *std::max_element(logits, logits + perImage));
+            }
+            scores.push_back(best);
         }
     }
+    return scores;
+}
 
-    // Todos os positivos entram; o fundo e amostrado novamente a cada epoca.
-    const size_t negativeLimit = std::max(size_t(1), selected.size());
-    std::shuffle(negatives.begin(), negatives.end(), random);
-    negatives.resize(std::min(negatives.size(), negativeLimit));
-    selected.insert(selected.end(), negatives.begin(), negatives.end());
-    std::shuffle(selected.begin(), selected.end(), random);
+// fundo do lote: com mineracao sorteia o dobro, fica com a metade de maior escore e completa com aleatorios
+// pra nao treinar so caso extremo
+std::vector<Tile> selectBackground(Network& network, const Image& image,
+                                   const std::vector<Box>& boxes, const TrainingConfig& config,
+                                   int count, std::mt19937& random) {
+    if (!config.hardNegatives) {
+        return backgroundCrops(image, boxes, config.tileSide, count, random);
+    }
+    auto candidates = backgroundCrops(image, boxes, config.tileSide, 2 * count, random);
+    if (int(candidates.size()) <= count) return candidates;
+    const auto scores = backgroundScores(network, image, candidates, config.tileSide,
+                                         config.batchSize);
+    std::vector<int> order(candidates.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return scores[a] > scores[b]; });
+    const int hard = (count + 1) / 2;
+    std::shuffle(order.begin() + hard, order.end(), random);
+    std::vector<Tile> selected;
+    for (int index = 0; index < count; ++index) {
+        selected.push_back(std::move(candidates[order[index]]));
+    }
     return selected;
 }
 
@@ -114,19 +160,31 @@ void trainImage(Network& network, const Image& image, const std::vector<Box>& bo
                 const TrainingConfig& config, float learningRate, std::mt19937& random,
                 EpochLoss& epochLoss, EpochProfile& profile) {
     auto stage = profile.now();
-    const auto candidates = tiles(image, boxes, config.tileSide, config.overlap);
-    const auto selected = selectTiles(candidates, random);
-
+    // duas passadas pra cada defeito aparecer em pelo menos 2 recortes por epoca
+    std::vector<Tile> selected;
+    for (int pass = 0; pass < PositivePasses; ++pass) {
+        for (auto& tile : positiveCrops(image, boxes, config.tileSide, random)) {
+            selected.push_back(std::move(tile));
+        }
+    }
     profile.record(profile.prepare, stage);
+    // imagem sem defeito tbm entra com fundo
+    const int negatives = config.negativesPerPositive * std::max<int>(1, selected.size());
+    for (auto& tile : selectBackground(network, image, boxes, config, negatives, random)) {
+        selected.push_back(std::move(tile));
+    }
+    profile.record(profile.mining, stage);
+    std::shuffle(selected.begin(), selected.end(), random);
+
     for (size_t start = 0; start < selected.size(); start += config.batchSize) {
         const int batchSize = std::min(size_t(config.batchSize), selected.size() - start);
-        {  // Escopo proprio: a liberacao dos tensores do lote entra em profile.release.
+        {  // escopo proprio pra liberacao dos tensores contar no profile.release
             auto input = std::make_shared<Tensor>(batchSize, 1, config.tileSide, config.tileSide);
             std::vector<std::vector<Box>> targets;
 
             sync();
             for (int batch = 0; batch < batchSize; ++batch) {
-                const Tile& tile = candidates[selected[start + batch]];
+                const Tile& tile = selected[start + batch];
                 const Augmentation augmentation = randomAugmentation(random);
                 putTile(image, tile, input, batch, augmentation);
                 targets.push_back(transformBoxes(tile, augmentation));
@@ -149,7 +207,41 @@ void trainImage(Network& network, const Image& image, const std::vector<Box>& bo
         ++profile.batches;
     }
 }
+
 }  // namespace
+
+std::vector<Tile> positiveCrops(const Image& image, const std::vector<Box>& boxes, int side,
+                                std::mt19937& random) {
+    std::vector<int> order(boxes.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::shuffle(order.begin(), order.end(), random);
+    std::vector<Tile> crops;
+    for (int index : order) {
+        const Box& box = boxes[index];
+        const bool covered = std::any_of(crops.begin(), crops.end(), [&](const Tile& tile) {
+            return box.x1 >= tile.x && box.y1 >= tile.y &&
+                   box.x2 <= tile.x + tile.validW && box.y2 <= tile.y + tile.validH;
+        });
+        if (covered) continue;
+        crops.push_back(cropTile(image, boxes,
+                                 randomStart(box.x1, box.x2, image.w, side, random),
+                                 randomStart(box.y1, box.y2, image.h, side, random), side));
+    }
+    return crops;
+}
+
+std::vector<Tile> backgroundCrops(const Image& image, const std::vector<Box>& boxes, int side,
+                                  int count, std::mt19937& random) {
+    std::vector<Tile> crops;
+    std::uniform_int_distribution<int> xs(0, std::max(0, image.w - side));
+    std::uniform_int_distribution<int> ys(0, std::max(0, image.h - side));
+    // tentativas limitadas, imagem pequena ou cheia de defeito pode nao ter fundo
+    for (int attempt = 0; attempt < 50 * count && int(crops.size()) < count; ++attempt) {
+        Tile tile = cropTile(image, boxes, xs(random), ys(random), side);
+        if (tile.boxes.empty()) crops.push_back(std::move(tile));
+    }
+    return crops;
+}
 
 float scheduledLearningRate(const TrainingConfig& config, double epochsDone) {
     constexpr double InitialWarmupFraction = 0.1;
@@ -226,18 +318,26 @@ void trainDetector(const TrainingConfig& config) {
             }
         }
 
-        // Valida em imagens completas, com a mesma grade de tiles e NMS da inferencia.
+        // valida em imagens inteiras com a mesma grade de tiles e nms da inferencia, a cada n epocas (--val-every)
+        // e sempre na ultima
+        const bool validate = epoch % config.validateEvery == 0 || epoch == config.epochs;
         const auto validationStart = Clock::now();
         const std::chrono::duration<double> trainTime = validationStart - trainStart;
-        std::cout << "Treino da epoca: " << trainTime.count() << " s. "
-                  << "Validando imagens completas..." << std::endl;
+        std::cout << "Treino da epoca: " << trainTime.count() << " s."
+                  << (validate ? " Validando imagens completas..." : " Validacao pulada.")
+                  << std::endl;
         const auto validationBuffers = bufferTimings();
-        const Metrics validationMetrics = evaluate(network, config.datasetRoot, validation,
-                                                    config.tileSide, config.overlap, &images);
-        const std::chrono::duration<double> validationTime = Clock::now() - validationStart;
-        std::cout << "Validacao: " << validationTime.count() << " s. "
-                  << "AP50=" << validationMetrics.ap50
-                  << " mAP50:95=" << validationMetrics.map << std::endl;
+        Metrics validationMetrics;
+        if (validate) {
+            validationMetrics = evaluate(network, config.datasetRoot, validation,
+                                         config.tileSide, config.overlap, &images);
+            const std::chrono::duration<double> validationTime = Clock::now() - validationStart;
+            std::cout << "Validacao: " << validationTime.count() << " s. "
+                      << "AP50=" << validationMetrics.ap50
+                      << " mAP50:95=" << validationMetrics.map
+                      << " precision=" << validationMetrics.precision
+                      << " recall=" << validationMetrics.recall << std::endl;
+        }
         if (config.cacheImages && epoch == 1) {
             constexpr double bytesPerMiB = 1024.0 * 1024.0;
             std::cout << "Cache RAM: " << images.size() << " imagens | "
@@ -247,26 +347,29 @@ void trainDetector(const TrainingConfig& config) {
             std::cout << "Perfil treino (s), " << profile.batches << " lotes"
                       << " | leitura=" << profile.read
                       << " | preparo=" << profile.prepare
+                      << " | mineracao de fundo=" << profile.mining
                       << " | zerar gradientes + forward=" << profile.forward
                       << " | perda=" << profile.loss
                       << " | backward=" << profile.backward
                       << " | Adam=" << profile.optimizer
                       << " | liberar lote=" << profile.release << '\n';
             printBuffers("treino", trainBuffers, validationBuffers);
-            printBuffers("validacao", validationBuffers, bufferTimings());
+            if (validate) printBuffers("validacao", validationBuffers, bufferTimings());
         }
 
-
         network.save((output / "last.bin").string(), config.tileSide, config.overlap);
-        if (validationMetrics.ap50 > bestAP) {
+        if (validate && validationMetrics.ap50 > bestAP) {
             bestAP = validationMetrics.ap50;
             network.save((output / "best.bin").string(), config.tileSide, config.overlap);
         }
 
+        // epoca sem validacao deixa essas colunas vazias
         history << epoch << ',' << epochLoss.total / epochLoss.samples << ','
                 << epochLoss.classification / epochLoss.samples << ','
-                << epochLoss.localization / epochLoss.samples << ','
-                << validationMetrics.ap50 << ',' << validationMetrics.map << '\n';
+                << epochLoss.localization / epochLoss.samples << ',';
+        if (validate) history << validationMetrics.ap50 << ',' << validationMetrics.map;
+        else history << ',';
+        history << '\n';
         history.flush();
         if (!history) {
             throw std::runtime_error("Falha gravando historico");

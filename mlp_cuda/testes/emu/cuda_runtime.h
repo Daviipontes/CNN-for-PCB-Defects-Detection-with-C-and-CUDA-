@@ -1,14 +1,12 @@
-// Emulacao minima do runtime CUDA na CPU, usada SOMENTE pelos testes (nao precisa de GPU).
+// emulacao minima do runtime cuda na cpu, so pros testes (nao precisa de gpu).
 //
-// Modelo de execucao: os blocos de um lancamento rodam um depois do outro. Dentro do bloco, cada
-// thread CUDA e uma corrotina (ucontext) com pilha propria. O escalonador roda a thread 0 ate ela
-// chegar em __syncthreads(), depois a thread 1, ... e entao todas seguem ate a proxima barreira.
-// Essa ordem e proposital: se faltar um __syncthreads(), a thread 0 le dados que as outras ainda
-// nao escreveram e o teste falha. Se algumas threads terminarem enquanto outras esperam numa
-// barreira (return antes de __syncthreads), o emulador aborta.
+// os blocos de um lancamento rodam um depois do outro. dentro do bloco cada thread cuda é uma corrotina (ucontext)
+// com pilha propria: roda a thread 0 ate o __syncthreads(), depois a 1, ... e entao todas seguem ate a proxima barreira.
+// é de proposito: se faltar um __syncthreads() a thread 0 le dado q as outras nao escreveram e o teste falha.
+// se umas threads terminam enquanto outras esperam na barreira (return antes do __syncthreads) o emulador aborta.
 //
-// __shared__ vira `static`: uma copia por kernel, compartilhada pelas threads do bloco e
-// reaproveitada pelo bloco seguinte (como a memoria compartilhada real, nao e zerada).
+// __shared__ vira `static`: uma copia por kernel, compartilhada no bloco e reaproveitada no proximo
+// (igual a shared de verdade, nao zera)
 #pragma once
 #include <cmath>
 #include <cstdio>
@@ -19,7 +17,7 @@
 #include <vector>
 #include <ucontext.h>
 
-// ---- CUDA keywords ----
+// ---- palavras-chave cuda ----
 #define __global__
 #define __device__
 #define __host__
@@ -106,7 +104,7 @@ inline void launch(dim3 grid, dim3 block, const std::function<void()>& body) {
                 if (s.done[t]) ++finished;
             }
             if (finished == nt) break;
-            // Ha threads paradas numa barreira: todas precisam estar nela, nenhuma pode ter saido.
+            // tem thread parada na barreira: todas tem q estar nela, nenhuma pode ter saido
             int done_now = 0;
             for (int t = 0; t < nt; ++t) done_now += s.done[t];
             if (done_now != 0) {
@@ -122,14 +120,14 @@ inline void launch(dim3 grid, dim3 block, const std::function<void()>& body) {
 
 #define __syncthreads() emu::sync()
 
-// min/max de inteiros existem no codigo de dispositivo CUDA sem std::.
+// min/max de inteiro existem no device cuda sem std::
 using std::max;
 using std::min;
 
 inline float atomicAdd(float* addr, float v) { float old = *addr; *addr = old + v; return old; }
 inline unsigned int atomicAdd(unsigned int* addr, unsigned int v) { unsigned int old = *addr; *addr = old + v; return old; }
 
-// ---- runtime API ----
+// ---- api do runtime ----
 typedef int cudaError_t;
 typedef void* cudaStream_t;
 enum { cudaSuccess = 0, cudaErrorMemoryAllocation = 2 };
@@ -141,7 +139,7 @@ inline cudaError_t cudaGetLastError() { return cudaSuccess; }
 inline cudaError_t cudaDeviceSynchronize() { return cudaSuccess; }
 
 template <typename T> inline cudaError_t cudaMalloc(T** p, size_t bytes) {
-    // Memoria nova cheia de bytes 0xFF (NaN): ler algo que nunca foi escrito aparece como NaN.
+    // memoria nova cheia de 0xff (nan): ler o q nunca foi escrito aparece como nan
     void* m = std::malloc(bytes ? bytes : 1);
     if (!m) return cudaErrorMemoryAllocation;
     std::memset(m, 0xFF, bytes);
@@ -152,7 +150,7 @@ inline cudaError_t cudaFree(void* p) { std::free(p); return cudaSuccess; }
 inline cudaError_t cudaMemcpy(void* d, const void* s, size_t n, cudaMemcpyKind) { std::memcpy(d, s, n); return cudaSuccess; }
 inline cudaError_t cudaMemset(void* d, int v, size_t n) { std::memset(d, v, n); return cudaSuccess; }
 
-// Eventos (medicao de tempo): na emulacao o tempo medido e sempre 0.
+// eventos (tempo): na emulacao o tempo é sempre 0
 typedef int* cudaEvent_t;
 inline cudaError_t cudaEventCreate(cudaEvent_t* e) { *e = new int(0); return cudaSuccess; }
 inline cudaError_t cudaEventDestroy(cudaEvent_t e) { delete e; return cudaSuccess; }

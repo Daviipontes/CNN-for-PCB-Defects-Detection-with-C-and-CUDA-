@@ -19,10 +19,10 @@ std::uint64_t u64(const std::uint8_t* p) {
     return static_cast<std::uint64_t>(u32(p)) | (static_cast<std::uint64_t>(u32(p + 4)) << 32);
 }
 
-constexpr std::uint64_t LIMITE_ENTRADA = 1u << 30;  // recusa entradas com mais de 1 GB
+constexpr std::uint64_t LIMITE_ENTRADA = 1u << 30;  // recusa entrada com mais de 1 gb
 
-// Layout e assinaturas seguem o APPNOTE.TXT do PKWARE: 0x04034b50 (cabecalho local),
-// 0x02014b50 (diretorio central) e 0x06054b50 (fim do diretorio central).
+// layout e assinaturas do appnote.txt da pkware: 0x04034b50 (cabecalho local), 0x02014b50 (diretorio central)
+// e 0x06054b50 (fim do diretorio central)
 
 }  // namespace
 
@@ -66,7 +66,7 @@ std::vector<std::uint8_t> LeitorZip::ler(const std::string& nome) {
     if (it == entradas.end()) throw std::runtime_error("Nao encontrado no zip: " + nome);
     const Entrada& e = it->second;
 
-    // Cabecalho local: o tamanho do nome e do campo extra pode diferir do diretorio central.
+    // cabecalho local: tamanho do nome e do extra pode ser diferente do diretorio central
     std::uint8_t local[30];
     lerBytes(e.deslocamento, local, sizeof(local));
     if (u32(local) != 0x04034b50) throw std::runtime_error("Cabecalho local invalido: " + nome);
@@ -103,7 +103,7 @@ void LeitorZip::lerDiretorioCentral() {
     arquivo.seekg(0, std::ios::end);
     const std::uint64_t tamanho = static_cast<std::uint64_t>(arquivo.tellg());
 
-    // O registro de fim do diretorio central fica nos ultimos (22 + comentario) bytes.
+    // o registro de fim do diretorio central fica nos ultimos (22 + comentario) bytes
     const std::uint64_t janela = std::min<std::uint64_t>(tamanho, 22 + 65535);
     std::vector<std::uint8_t> cauda(janela);
     lerBytes(tamanho - janela, cauda.data(), cauda.size());
@@ -129,8 +129,7 @@ void LeitorZip::lerDiretorioCentral() {
             const std::string nome(reinterpret_cast<const char*>(&dir[p + 46]), nomeLen);
             Entrada e{u16(&dir[p + 10]), u32(&dir[p + 20]), u32(&dir[p + 24]), u32(&dir[p + 42])};
 
-            // Campos que valem 0xFFFFFFFF ficam no campo extra zip64 (id 0x0001), nesta ordem:
-            // tamanho original, tamanho comprimido, deslocamento.
+            // campos com 0xffffffff ficam no extra zip64 (id 0x0001) nessa ordem: tamanho original, comprimido, deslocamento
             if (e.tamOriginal == 0xFFFFFFFFu || e.tamComprimido == 0xFFFFFFFFu || e.deslocamento == 0xFFFFFFFFu) {
                 const std::uint8_t* x = &dir[p + 46 + nomeLen];
                 size_t q = 0;

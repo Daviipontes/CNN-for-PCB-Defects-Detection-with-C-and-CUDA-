@@ -16,8 +16,7 @@ float softplus(float x) {
     return std::max(x, 0.f) + std::log1p(std::exp(-std::abs(x)));
 }
 
-// Numeros duais (diferenciacao direta): carregam a derivada da GIoU em relacao aos
-// quatro logits da caixa sem escrever o gradiente a mao.
+// numeros duais (diferenciacao direta) pra tirar a derivada da giou nos 4 logits da caixa sem escrever gradiente na mao
 struct Dual4 {
     float value;
     std::array<float, 4> derivative{};
@@ -96,8 +95,8 @@ std::vector<Point> predictionPoints(const std::vector<Level>& levels) {
     return p;
 }
 
-// Centro = ponto + stride * t; lado = stride * softplus(t). O centro pode sair da celula.
-// decode() usa a mesma funcao, entao treino e inferencia nao divergem.
+// centro = ponto + stride * t, lado = stride * softplus(t); o centro pode sair da celula.
+// o decode() usa a mesma funcao entao treino e inferencia batem
 std::array<Dual4, 4> decodeBoxWithGradient(const Level& l, const Point& p, int b) {
     int n = l.box->h * l.box->w;
     Dual4 r[4];
@@ -187,7 +186,7 @@ void requireValidTarget(const Box& target) {
     }
 }
 
-// Objetos pequenos escolhem primeiro, pois possuem menos posicoes adequadas.
+// objetos pequenos escolhem primeiro pq tem menos posicao boa
 std::vector<int> smallestFirst(const std::vector<Box>& targets) {
     std::vector<int> order(targets.size());
     std::iota(order.begin(), order.end(), 0);
@@ -197,8 +196,8 @@ std::vector<int> smallestFirst(const std::vector<Box>& targets) {
     return order;
 }
 
-// Custo = distancia ao centro (em strides) + 4 * erro de escala em log2. A escala ideal tem
-// lado de 4 strides, o mesmo tamanho das caixas iniciais da cabeca.
+// custo = distancia ao centro (em strides) + 4 * erro de escala em log2. escala ideal = lado de 4 strides,
+// igual as caixas iniciais da cabeca
 int bestFreePoint(const std::vector<Point>& points, const std::vector<int>& assigned,
                   const Box& target) {
     const float centerX = (target.x1 + target.x2) / 2;
@@ -222,7 +221,7 @@ int bestFreePoint(const std::vector<Point>& points, const std::vector<int>& assi
     return bestPoint;
 }
 
-// Amostragem de centro (FCOS): pontos livres a ate um stride, na mesma escala.
+// amostragem de centro tipo fcos: pontos livres a ate 1 stride, na mesma escala
 void assignNeighbors(const std::vector<Point>& points, std::vector<int>& assigned,
                      int centerPoint, int targetIndex) {
     const Point& center = points[centerPoint];
@@ -236,8 +235,8 @@ void assignNeighbors(const std::vector<Point>& points, std::vector<int>& assigne
     }
 }
 
-// Primeira passada: cada objeto reserva um ponto exclusivo, sem sobrescrever alvos.
-// Segunda passada: a vizinhanca 3x3 desse ponto tambem vira positiva, se estiver livre.
+// 1a passada: cada objeto reserva um ponto so dele sem sobrescrever ninguem
+// 2a passada: os vizinhos 3x3 livres desse ponto tambme viram positivos
 std::vector<int> assignTargets(const std::vector<Point>& points,
                                const std::vector<Box>& targets) {
     if (targets.size() > points.size()) {
@@ -245,7 +244,10 @@ std::vector<int> assignTargets(const std::vector<Point>& points,
     }
     std::vector<int> assigned(points.size(), -1);
     std::vector<int> centerPoints(targets.size());
-    const std::vector<int> order = smallestFirst(targets);
+    std::vector<int> order = smallestFirst(targets);
+    // ignoradas escolhem por ultimo pra um pedaco nao roubar o ponto de um defeito inteiro
+    std::stable_partition(order.begin(), order.end(),
+                          [&](int target) { return !targets[target].ignore; });
     for (int targetIndex : order) {
         requireValidTarget(targets[targetIndex]);
         centerPoints[targetIndex] = bestFreePoint(points, assigned, targets[targetIndex]);
@@ -257,9 +259,29 @@ std::vector<int> assignTargets(const std::vector<Point>& points,
     return assigned;
 }
 
-int countPositives(const std::vector<int>& assigned) {
+int countPositives(const std::vector<int>& assigned, const std::vector<Box>& targets) {
     return static_cast<int>(std::count_if(assigned.begin(), assigned.end(),
-                                          [](int target) { return target >= 0; }));
+        [&](int target) { return target >= 0 && !targets[target].ignore; }));
+}
+
+// pontos sem perda: atribuidos a uma caixa ignorada ou fundo com centro dentro dela, pq ali o fundo
+// ve parte de um defeito de verdade
+std::vector<bool> ignoredPoints(const std::vector<Point>& points, const std::vector<int>& assigned,
+                                const std::vector<Box>& targets) {
+    std::vector<bool> ignored(points.size(), false);
+    for (size_t index = 0; index < points.size(); ++index) {
+        const int target = assigned[index];
+        if (target >= 0) {
+            ignored[index] = targets[target].ignore;
+            continue;
+        }
+        const Point& point = points[index];
+        ignored[index] = std::any_of(targets.begin(), targets.end(), [&](const Box& box) {
+            return box.ignore && point.x >= box.x1 && point.x < box.x2 &&
+                   point.y >= box.y1 && point.y < box.y2;
+        });
+    }
+    return ignored;
 }
 
 struct ScalarLoss {
@@ -267,7 +289,7 @@ struct ScalarLoss {
     float gradient;
 };
 
-// Focal BCE reduz a contribuicao das muitas posicoes de fundo ja classificadas.
+// focal bce diminui o peso das varias posicoes de fundo q ja tao certas
 ScalarLoss focalBCE(float logit, float target) {
     const float probability = sigmoid(logit);
     const float targetProbability = target ? probability : 1 - probability;
@@ -276,7 +298,7 @@ ScalarLoss focalBCE(float logit, float target) {
     const float probabilityDerivative =
         (target ? 1.f : -1.f) * probability * (1 - probability);
 
-    // Esta forma evita log(0) e overflow para logits grandes.
+    // assim evita log(0) e overflow com logit grande
     const float bce = std::max(logit, 0.f) - logit * target +
                       std::log1p(std::exp(-std::abs(logit)));
     const float focalWeight = alpha * errorProbability * errorProbability;
@@ -284,7 +306,7 @@ ScalarLoss focalBCE(float logit, float target) {
     return {focalWeight * bce,
             focalWeight * (probability - target) + weightDerivative * bce};
 }
-// Quality Focal Loss: BCE com alvo continuo (IoU), ponderada por (p - alvo)^2.
+// quality focal loss: bce com alvo continuo (iou) e peso (p - alvo)^2
 ScalarLoss qualityFocalBCE(float logit, float target) {
     const float probability = sigmoid(logit);
     const float error = probability - target;
@@ -298,7 +320,7 @@ ScalarLoss qualityFocalBCE(float logit, float target) {
 
 Loss detectionLoss(const std::vector<Level>& levels,
                    const std::vector<std::vector<Box>>& truth, bool qualityScore) {
-    // Atribuicao e perdas rodam na CPU; os tensores CUDA usam memoria unificada.
+    // atribuicao e perdas rodam na cpu, os tensores cuda tao em memoria unificada
     sync();
     if (levels.empty() || int(truth.size()) != levels[0].cls->b) {
         throw std::runtime_error("Lote/alvos incompativeis");
@@ -307,12 +329,14 @@ Loss detectionLoss(const std::vector<Level>& levels,
     const auto points = predictionPoints(levels);
     const int batchSize = static_cast<int>(truth.size());
     std::vector<std::vector<int>> assigned;
+    std::vector<std::vector<bool>> ignored;
     Loss result;
     for (const auto& targets : truth) {
         assigned.push_back(assignTargets(points, targets));
-        result.positives += countPositives(assigned.back());
+        ignored.push_back(ignoredPoints(points, assigned.back(), targets));
+        result.positives += countPositives(assigned.back(), targets);
     }
-    // max(): tiles so com fundo nao dividem por zero nem inflam a perda.
+    // max() pra tile so de fundo nao dividir por zero nem inflar a perda
     const float normalization = 1.f / std::max(result.positives, batchSize);
 
     for (const auto& level : levels) {
@@ -327,6 +351,7 @@ Loss detectionLoss(const std::vector<Level>& levels,
             const Level& level = levels[point.level];
             const int spatialSize = level.cls->h * level.cls->w;
             const int targetIndex = assigned[batch][index];
+            if (ignored[batch][index]) continue;  // grads ja zerados ali em cima
 
             const Box* targetBox = targetIndex >= 0 ? &truth[batch][targetIndex] : nullptr;
             Dual4 boxLoss(0);
@@ -335,7 +360,7 @@ Loss detectionLoss(const std::vector<Level>& levels,
                 const auto predicted = decodeBoxWithGradient(level, point, batch);
                 boxLoss = giouLoss(predicted, *targetBox);
                 if (qualityScore) {
-                    // Apenas valores escalares: o escore nao retropropaga pela IoU.
+                    // so escalar, o escore nao retropropaga pela iou
                     const Box predictedBox{predicted[0].value, predicted[1].value,
                                            predicted[2].value, predicted[3].value,
                                            targetBox->cls, 0.f};
@@ -343,7 +368,7 @@ Loss detectionLoss(const std::vector<Level>& levels,
                 }
             }
 
-            // Fundo e demais classes recebem alvo zero nos dois modos.
+            // fundo e outras classes tem alvo zero nos dois modos
             for (int cls = 0; cls < Classes; ++cls) {
                 const int offset = (batch * Classes + cls) * spatialSize + point.index;
                 const float logit = level.cls->value->p[offset];

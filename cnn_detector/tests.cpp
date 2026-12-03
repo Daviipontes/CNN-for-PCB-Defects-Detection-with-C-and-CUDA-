@@ -1,11 +1,11 @@
 #include "data.h"
 #include "training.h"
-#include <algorit'hm>
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
-'#include <iostream>
+#include <iostream>
 #include <stdexcept>
 
 using namespace pcb;
@@ -109,11 +109,11 @@ void lossGradients() {
     for (size_t i = 0; i < l.box->size(); ++i) {
         l.box->value->p[i] = .37f + float(i) * .021f;
     }
-    // Bordas longe dos pontos nao diferenciaveis de min/max dentro do passo numerico.
+    // bordas longe dos pontos nao diferenciaveis do min/max dentro do passo numerico
     std::vector<std::vector<Box> > truth{ { { 1.3f, 2.1f, 11.6f, 12.8f, 0 }, { 2.1f, 2.7f, 12.3f, 13.1f, 1 } } };
     auto loss = detectionLoss({ l }, truth);
     require(loss.positives == 4, "neighbors of both objects fill the 2x2 grid");
-    // Gradiente negativo no logit indica alvo positivo daquela classe.
+    // gradiente negativo no logit = alvo positivo daquela classe
     bool ownsPoint[2] = { false, false };
     for (int cls = 0; cls < 2; ++cls) {
         for (int point = 0; point < 4; ++point) {
@@ -173,7 +173,7 @@ void geometry() {
     near(duplicate.recall, .5, 1e-6f, "one-to-one evaluation");
 }
 
-// Um objeto do tamanho ideal da escala ocupa a vizinhanca 3x3, recortada na borda.
+// objeto no tamanho ideal da escala ocupa o 3x3, cortado na borda
 void centerSampling() {
     Level level{ std::make_shared<Tensor>(1, Classes, 8, 8), std::make_shared<Tensor>(1, 4, 8, 8), 8 };
     sync();
@@ -184,7 +184,53 @@ void centerSampling() {
     require(detectionLoss({ level }, { { centered, corner } }).positives == 13, "objects add positives");
 }
 
-// Pixels e caixas precisam receber exatamente a mesma transformacao geometrica.
+// pedaco de defeito vira regiao ignorada, nem alvo nem fundo
+void ignoredTargets() {
+    Image image{ 64, 64, std::vector<uint8_t>(64 * 64, 0) };
+    const Box defect{ 0, 0, 20, 20, 0 };
+    require(!cropTile(image, { defect }, 5, 0, 32).boxes[0].ignore, "75% visible stays a target");
+    require(cropTile(image, { defect }, 15, 0, 32).boxes[0].ignore, "25% visible is ignored");
+
+    Level level{ std::make_shared<Tensor>(1, Classes, 8, 8), std::make_shared<Tensor>(1, 4, 8, 8), 8 };
+    sync();
+    Box fragment{ 20, 20, 52, 52, 0 };
+    fragment.ignore = true;
+    const Loss onlyFragment = detectionLoss({ level }, { { fragment } });
+    require(onlyFragment.positives == 0, "ignored box has no positives");
+    for (int y = 0; y < 8; ++y) {
+        for (int x = 0; x < 8; ++x) {
+            const float cx = (x + .5f) * 8, cy = (y + .5f) * 8;
+            const bool inside = cx >= 20 && cx < 52 && cy >= 20 && cy < 52;
+            const float gradient = level.cls->grad->p[y * 8 + x];
+            require(inside ? gradient == 0 : gradient != 0, "no loss inside ignored box, background elsewhere");
+        }
+    }
+    const Box whole{ 0, 0, 32, 32, 1 };
+    require(detectionLoss({ level }, { { fragment, whole } }).positives == 9,
+            "ignored box does not take points from a whole defect");
+}
+
+// recortes de treino: todo defeito inteiro em algum recorte e o fundo nao toca caixa nenhuma
+void trainingCrops() {
+    Image image{ 300, 200, std::vector<uint8_t>(300 * 200, 0) };
+    const std::vector<Box> boxes{ { 10, 10, 40, 30, 0 }, { 250, 150, 290, 195, 1 }, { 140, 60, 170, 100, 2 } };
+    std::mt19937 random(7);
+    for (int trial = 0; trial < 20; ++trial) {
+        const auto crops = positiveCrops(image, boxes, 64, random);
+        require(!crops.empty() && crops.size() <= boxes.size(), "one crop per uncovered defect");
+        for (const Box& box : boxes) {
+            require(std::any_of(crops.begin(), crops.end(), [&](const Tile& tile) {
+                return tile.x >= 0 && tile.y >= 0 && tile.x + 64 <= 300 && tile.y + 64 <= 200 &&
+                       box.x1 >= tile.x && box.x2 <= tile.x + 64 && box.y1 >= tile.y && box.y2 <= tile.y + 64;
+            }), "every defect whole inside a crop");
+        }
+        for (const Tile& tile : backgroundCrops(image, boxes, 64, 5, random)) {
+            require(tile.boxes.empty(), "background crop touches no box");
+        }
+    }
+}
+
+// pixel e caixa tem q receber exatamente a mesma transformacao
 void augmentationGeometry() {
     constexpr int side = 32;
     Image image{ side, side, std::vector<uint8_t>(side * side, 0) };
@@ -212,7 +258,7 @@ void augmentationGeometry() {
 
 void augmentationIntensity() {
     Image image{ 32, 32, std::vector<uint8_t>(32 * 32, 255) };
-    const Tile tile{ 0, 0, 32, 16, 32, {} };  // Colunas 16 a 31 sao padding.
+    const Tile tile{ 0, 0, 32, 16, 32, {} };  // colunas 16 a 31 sao padding
     Augmentation augmentation;
     augmentation.contrast = .5f;
     augmentation.brightness = .1f;
@@ -226,14 +272,14 @@ void augmentationIntensity() {
 void learningRateSchedule() {
     TrainingConfig config;
     config.epochs = 50;
-    config.learningRate = 1;  // Taxa unitaria: os valores ja sao as fracoes da taxa base.
+    config.learningRate = 1;  // taxa 1 pros valores ja serem a fracao da taxa base
     near(scheduledLearningRate(config, 0), .1f, 1e-6f, "warmup starts at 10%");
     near(scheduledLearningRate(config, 1), .999f, 1e-4f, "warmup ends after one epoch");
     near(scheduledLearningRate(config, 50), .05f, 1e-6f, "cosine ends at 5%");
     require(scheduledLearningRate(config, 10) > scheduledLearningRate(config, 40), "cosine decays");
 }
 
-// Com o ramo final nulo, os blocos residuais comecam como identidade.
+// com o ultimo ramo zerado os residuais comecam como identidade
 void residualStartsAsIdentity() {
     Network plain(42, false, false), residual(42, false, true);
     auto x = std::make_shared<Tensor>(1, 1, 64, 64);
@@ -259,7 +305,7 @@ std::filesystem::path temporaryCheckpoint() {
     return std::filesystem::temp_directory_path() / ("pcb-cnn-test-" + std::to_string(stamp) + ".bin");
 }
 
-// Checkpoints das versoes 1 e 2, sem blocos residuais, continuam carregando.
+// checkpoints v1 e v2 (sem residual) ainda carregam
 void legacyCheckpoint() {
     Network legacy(42, false, false);
     const auto path = temporaryCheckpoint();
@@ -351,6 +397,8 @@ int main() {
         branches();
         lossGradients();
         centerSampling();
+        ignoredTargets();
+        trainingCrops();
         geometry();
         augmentationGeometry();
         augmentationIntensity();

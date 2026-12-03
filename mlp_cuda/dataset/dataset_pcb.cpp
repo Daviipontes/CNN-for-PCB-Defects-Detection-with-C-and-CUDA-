@@ -15,7 +15,7 @@ namespace {
 
 struct ImagemAnotada {
     int classe;
-    std::string xml;    // caminho do XML dentro do zip
+    std::string xml;    // caminho do xml dentro do zip
     std::string pasta;  // pasta (nome da classe)
 };
 
@@ -27,7 +27,7 @@ void acrescentar(Dados& d, const std::vector<std::vector<float>>& recortes, int 
     d.amostras = static_cast<int>(d.rotulos.size());
 }
 
-// Embaralha as amostras (para nao ficarem agrupadas por classe) e monta os alvos one-hot.
+// embaralha as amostras (pra nao ficar agrupado por classe) e monta os one-hot
 void finalizar(Dados& d, int dimensao, std::mt19937& gerador) {
     std::vector<int> ordem(d.amostras);
     std::iota(ordem.begin(), ordem.end(), 0);
@@ -50,7 +50,7 @@ void finalizar(Dados& d, int dimensao, std::mt19937& gerador) {
     d = std::move(f);
 }
 
-// Raiz do dataset dentro do zip: tudo que vem antes de "Annotations/".
+// raiz do dataset dentro do zip: tudo antes da pasta de anotacoes
 std::string acharRaiz(const std::vector<std::string>& nomes) {
     for (const std::string& n : nomes) {
         const size_t p = n.find("Annotations/");
@@ -59,7 +59,7 @@ std::string acharRaiz(const std::vector<std::string>& nomes) {
     throw std::runtime_error("Nao encontrei Annotations/ no zip");
 }
 
-// Lista os XML de Annotations/<classe>/ e devolve os nomes das classes (ordenados).
+// lista os xml de cada pasta de classe e devolve os nomes das classes ordenados
 std::vector<ImagemAnotada> listarAnotacoes(const std::vector<std::string>& nomes, const std::string& raiz,
                                            std::vector<std::string>& classes) {
     std::vector<ImagemAnotada> imagens;
@@ -101,8 +101,8 @@ DatasetPCB carregarPCB(const std::string& caminhoZip, int lado, float fracaoTest
         std::vector<ImagemAnotada> daClasse;
         for (const ImagemAnotada& im : imagens)
             if (im.classe == c) daClasse.push_back(im);
-        // Ordenar antes de embaralhar deixa a divisao dependente so da semente, nao da ordem
-        // das entradas no zip. deteccao/gerar_amostras.cpp repete exatamente esta divisao.
+        // ordena antes de embaralhar pra divisao depender so da semente e nao da ordem do zip.
+        // o gerar_amostras.cpp repete essa mesma divisao
         std::sort(daClasse.begin(), daClasse.end(),
                   [](const ImagemAnotada& a, const ImagemAnotada& b) { return a.xml < b.xml; });
         std::shuffle(daClasse.begin(), daClasse.end(), gerador);

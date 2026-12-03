@@ -11,7 +11,7 @@ struct RankedDetection {
     size_t imageIndex;
 };
 
-// Envelope de precisao interpolado em 101 niveis de revocacao.
+// envelope de precisao interpolado em 101 pontos de recall
 double averagePrecision(const std::vector<double>& precision,
                         const std::vector<double>& recall) {
     double average = 0;
@@ -44,8 +44,8 @@ Metrics metrics(const std::vector<std::vector<Box>>& predictions,
         result.predicted += static_cast<int>(boxes.size());
     }
 
-    // Recall de localizacao e acerto de classe: associa por geometria, em ordem de confianca,
-    // sem usar a classe. Separa erros de caixa de erros de classificacao.
+    // recall de localizacao e acerto de classe: casa so pela geometria, por ordem de confianca, sem olhar a classe.
+    // assim da pra sepra erro de caixa de erro de classe
     for (size_t image = 0; image < truth.size(); ++image) {
         auto ranked = predictions[image];
         std::stable_sort(ranked.begin(), ranked.end(), [](const Box& a, const Box& b) {
@@ -92,7 +92,7 @@ Metrics metrics(const std::vector<std::vector<Box>>& predictions,
             return left.box.score > right.box.score;
         });
 
-        // Cada limiar de IoU tem sua propria correspondencia um-para-um.
+        // cada limiar de iou tem o seu casamento um-pra-um
         for (int thresholdIndex = 0; thresholdIndex < 10; ++thresholdIndex) {
             const float threshold = 0.5f + thresholdIndex * 0.05f;
             int truePositives = 0;
@@ -119,7 +119,7 @@ Metrics metrics(const std::vector<std::vector<Box>>& predictions,
                     }
                 }
 
-                // Uma anotacao ja usada nao pode justificar uma segunda deteccao.
+                // anotacao ja usada nao pode justificar outra deteccao
                 if (bestTarget >= 0) {
                     used[image][bestTarget] = true;
                     ++truePositives;

@@ -3,20 +3,18 @@
 #include "gpu/ativacoes.cuh"
 #include "gpu/cuda_util.h"
 
-// Regra seguida pelos kernels que usam __syncthreads(): nenhuma thread sai antes da hora.
-// Threads fora da matriz continuam o laco e apenas pulam leituras/escritas, para que todas
-// cheguem as mesmas barreiras.
+// regra dos kernels com __syncthreads(): nenhuma thread sai antes da hora.
+// thread fora da matriz segue o laco e so pula leitura/escrita, assim todas chegam nas mesmas barreiras
 
-// Cada bloco calcula um pedaco 64x64 de C, percorrendo K em fatias de 8.
-// 256 threads = 16 x 16; cada thread acumula 4x4 valores em registradores.
-// A thread (tx, ty) cuida das linhas ty + 16*i e colunas tx + 16*j (i, j = 0..3): com esse
-// espacamento as leituras da memoria compartilhada nao tem conflito de banco e threads vizinhas
-// gravam colunas vizinhas de C (escrita coalescida).
+// cada bloco calcula um pedaco 64x64 de c andando em k de 8 em 8.
+// 256 threads (16 x 16), cada uma acumula 4x4 valores em registrador.
+// a thread (tx, ty) pega as linhas ty + 16*i e colunas tx + 16*j (i, j = 0..3): assim a memoria compartilhada
+// nao tem conflito de banco e threads vizinhas gravam colunas vizinhas de c (escrita coalescida)
 constexpr int TILE_M = 64;
 constexpr int TILE_N = 64;
 constexpr int TILE_K = 8;
 constexpr int THREADS_GEMM = 256;
-constexpr int PREENCHIMENTO = 4;  // linhas de 68 floats: as escritas nos tiles caem em 32 bancos diferentes
+constexpr int PREENCHIMENTO = 4;  // linhas de 68 floats pra escrita nos tiles cair em 32 bancos diferentes
 
 template <bool TRANSP_A, bool TRANSP_B>
 __global__ void __launch_bounds__(THREADS_GEMM)
@@ -24,7 +22,7 @@ kernelGemm(const float* __restrict__ A, const float* __restrict__ B, float* __re
            int M, int N, int K, Epilogo epilogo,
            const float* __restrict__ vies, const float* __restrict__ aux, Ativacao ativacao) {
 
-    // Tiles guardados "por k": As[k][m] e Bs[k][n].
+    // tiles guardados por k: as[k][m] e bs[k][n]
     __shared__ float As[TILE_K][TILE_M + PREENCHIMENTO];
     __shared__ float Bs[TILE_K][TILE_N + PREENCHIMENTO];
 
@@ -42,9 +40,8 @@ kernelGemm(const float* __restrict__ A, const float* __restrict__ B, float* __re
 
     for (int k0 = 0; k0 < K; k0 += TILE_K) {
 
-        // 1) Carga cooperativa do tile de A (64 x 8 = 512 valores, 2 por thread).
-        //    Threads consecutivas leem enderecos consecutivos: ao longo de k quando A e M x K,
-        //    ao longo de m quando A esta guardada transposta (K x M).
+        // 1) carga cooperativa do tile de a (64 x 8 = 512 valores, 2 por thread).
+        //    threads seguidas leem enderecos seguidos: ao longo de k se a é m x k, ao longo de m se ta transposta
         #pragma unroll
         for (int r = 0; r < 2; ++r) {
             const int e = tid + r * THREADS_GEMM;
@@ -52,13 +49,13 @@ kernelGemm(const float* __restrict__ A, const float* __restrict__ B, float* __re
             const int k = TRANSP_A ? (e / TILE_M) : (e % TILE_K);
             const int gm = linha0 + m;
             const int gk = k0 + k;
-            float v = 0.0f;  // zero fora da matriz: nao altera as somas
+            float v = 0.0f;  // zero fora da matriz nao muda a soma
             if (gm < M && gk < K)
                 v = TRANSP_A ? A[(size_t)gk * M + gm] : A[(size_t)gm * K + gk];
             As[k][m] = v;
         }
 
-        // 2) Mesma coisa para o tile de B (8 x 64).
+        // 2) mesma coisa pro tile de b (8 x 64)
         #pragma unroll
         for (int r = 0; r < 2; ++r) {
             const int e = tid + r * THREADS_GEMM;
@@ -72,9 +69,9 @@ kernelGemm(const float* __restrict__ A, const float* __restrict__ B, float* __re
             Bs[k][n] = v;
         }
 
-        __syncthreads();  // o tile precisa estar completo antes de qualquer leitura
+        __syncthreads();  // tile tem q estar completo antes de qualquer leitura
 
-        // 3) Produtos externos: cada valor lido da memoria compartilhada e reutilizado 4 vezes.
+        // 3) produto externo: cada valor lido da memoria compartilhada é usado 4 vezes
         #pragma unroll
         for (int k = 0; k < TILE_K; ++k) {
             float a[4], b[4];
@@ -88,10 +85,10 @@ kernelGemm(const float* __restrict__ A, const float* __restrict__ B, float* __re
                 for (int j = 0; j < 4; ++j) soma[i][j] += a[i] * b[j];
         }
 
-        __syncthreads();  // ninguem sobrescreve o tile enquanto outras threads ainda leem
+        __syncthreads();  // ninguem sobrescreve o tile enquanto outra thread ainda ta lendo
     }
 
-    // 4) Epilogo fundido e escrita com verificacao de limites.
+    // 4) epilogo fundido e escrita checando limite
     #pragma unroll
     for (int i = 0; i < 4; ++i) {
         const int linha = linha0 + ty + 16 * i;

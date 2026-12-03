@@ -4,8 +4,8 @@
 #include <cmath>
 #include <stdexcept>
 
-// Unica unidade com STB_IMAGE_IMPLEMENTATION: deteccao/ e cnn_detector/ ligam este objeto.
-// Os pragmas silenciam avisos do codigo de terceiros.
+// unica unidade com a implementacao do stb_image, deteccao/ e cnn_detector/ linkam esse objeto.
+// os pragmas calam os warnings do codigo de terceiro
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -26,11 +26,11 @@
 
 namespace {
 
-constexpr float CONTEXTO = 2.0f;  // lado da janela = CONTEXTO * maior lado da caixa
+constexpr float CONTEXTO = 2.0f;  // lado da janela = contexto * maior lado da caixa
 constexpr int LADO_MINIMO = 64;   // em pixels da imagem original
 
-// Reduz o recorte quadrado [x0, x0+l) x [y0, y0+l) para lado x lado pela media dos pixels de
-// cada bloco e padroniza o resultado (media 0, desvio 1: remove diferencas de brilho).
+// reduz o recorte quadrado [x0, x0+l) x [y0, y0+l) pra lado x lado pela media de cada bloco e padroniza
+// (media 0, desvio 1) pra tirar diferenca de brilho
 void recortar(const std::uint8_t* img, int largura, int x0, int y0, int l, int lado, float* saida) {
     for (int oy = 0; oy < lado; ++oy) {
         const int ya = y0 + oy * l / lado;
@@ -66,7 +66,7 @@ std::vector<std::vector<float>> recortesDaImagem(const std::vector<std::uint8_t>
     for (const Caixa& c : caixas) {
         int l = static_cast<int>(std::max<float>(CONTEXTO * std::max(c.xmax - c.xmin, c.ymax - c.ymin), LADO_MINIMO));
         l = std::min({l, largura, altura});
-        // Janela centrada na caixa, deslocada para ficar dentro da imagem.
+        // janela centrada na caixa, deslocada pra caber na imagem
         const int x0 = std::clamp((c.xmin + c.xmax) / 2 - l / 2, 0, largura - l);
         const int y0 = std::clamp((c.ymin + c.ymax) / 2 - l / 2, 0, altura - l);
         recortes.emplace_back(static_cast<size_t>(lado) * lado);

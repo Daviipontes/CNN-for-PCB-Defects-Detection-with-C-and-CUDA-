@@ -15,11 +15,10 @@
 #include <string>
 #include <vector>
 
-// Uso: ./detectar modelo.bin lista.txt raiz_dataset pasta_saida [confianca_minima=0.5]
-// Cada linha da lista: "imagem referencia [anotacao.xml]", caminhos relativos a raiz_dataset
-// (lista_teste.txt do gerar_amostras ja vem nesse formato). Com a anotacao, mede precisao e revocacao.
-// Etapas: candidatos (diferenca + limiar + dilatacao, CPU e GPU comparadas) -> recorte de cada
-// candidato -> MLP na GPU (p, classe, caixa) -> confianca minima -> NMS -> desenho e CSV.
+// uso: ./detectar modelo.bin lista.txt raiz_dataset pasta_saida [confianca_minima=0.5]
+// cada linha da lista: "imagem referencia [anotacao.xml]" relativo a raiz_dataset (o lista_teste.txt ja vem assim).
+// com anotacao mede precisao e revocacao
+// etapas: candidatos (diferenca + limiar + dilatacao, cpu x gpu) -> recorte -> mlp na gpu -> confianca minima -> nms -> desenho e csv
 
 namespace {
 
@@ -45,7 +44,7 @@ std::string nomeBase(const std::string& caminho) {
     return nome.substr(0, nome.find_last_of('.'));
 }
 
-// Classe da anotacao pela pasta: .../Annotations/<Classe>/arquivo.xml
+// classe da anotacao pela pasta: .../annotations/<classe>/arquivo.xml
 int classeDaAnotacao(const std::string& caminho) {
     const size_t fim = caminho.find_last_of('/');
     const size_t ini = caminho.find_last_of('/', fim - 1);
@@ -100,7 +99,7 @@ int main(int argc, char** argv) {
             const ImagemCinza placa = decodificarCinza(lerArquivo(raiz + relImagem), relImagem);
             const ImagemCinza ref = decodificarCinza(lerArquivo(raiz + relRef), relRef);
 
-            // A primeira chamada carrega os kernels na GPU: fica fora da medicao.
+            // 1a chamada carrega os kernels na gpu, fica fora da medicao
             if (imagens == 0) mascaraGPU(placa, ref, parametros);
             const auto t0 = std::chrono::steady_clock::now();
             const std::vector<std::uint8_t> mascaraC = mascaraCPU(placa, ref, parametros);

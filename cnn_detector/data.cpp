@@ -58,7 +58,7 @@ void safeRelative(const std::string& name) {
     }
 }
 
-// O ultimo tile encosta na borda para nao deixar pixels sem cobertura.
+// ultimo tile encosta na borda pra nao sobrar pixel sem cobrir
 std::vector<int> starts(int length, int side, int overlap) {
     std::vector<int> a{ 0 };
     while (a.back() + side < length) {
@@ -114,11 +114,11 @@ Record readAnnotation(const std::string& xmlPath, const std::string& relativeXml
     record.xml = relativeXml;
     record.image = tag(xml, "filename");
     safeRelative(record.image);
-    // Convencao do PCB_DATASET: a placa-base e o prefixo antes do primeiro '_' (01_short_01.jpg -> 01).
+    // convencao do pcb_dataset: placa-base é o prefixo antes do primeiro '_' (01_short_01.jpg -> 01)
     record.group = fs::path(record.image).stem().string();
     record.group = record.group.substr(0, record.group.find('_'));
     size_t position = 0;
-    // A classe pertence a cada objeto, e nao a pasta que contem a imagem.
+    // a classe é de cada objeto, nao da pasta da imagem
     while ((position = xml.find("<object>", position)) != std::string::npos) {
         auto end = xml.find("</object>", position);
         if (end == std::string::npos) {
@@ -137,7 +137,7 @@ Record readAnnotation(const std::string& xmlPath, const std::string& relativeXml
             throw std::runtime_error("Classe desconhecida: " + name);
         }
         auto box = tag(o, "bndbox");
-        // Pascal VOC: coordenadas 1-based inclusivas -> 0-based com limite final exclusivo.
+        // voc é 1-based inclusivo -> 0-based com fim exclusivo
         Box b{ number(tag(box, "xmin")) - 1, number(tag(box, "ymin")) - 1, number(tag(box, "xmax")), number(tag(box, "ymax")), cls, 1 };
         if (b.x1 < 0 || b.y1 < 0 || b.x2 <= b.x1 || b.y2 <= b.y1) {
             throw std::runtime_error("Caixa XML invalida");
@@ -169,8 +169,8 @@ void prepare(const std::string& root, const std::string& out, unsigned seed) {
     std::sort(records.begin(), records.end(), [](const Record& a, const Record& b){
                   return a.xml < b.xml;
               });
-    // A divisao e por placa-base, nunca por imagem: fotos da mesma placa compartilham fundo e
-    // vazariam entre treino e teste. Ordenar antes torna o resultado dependente so da semente.
+    // divide por placa-base e nao por imagem: fotos da mesma placa tem o mesmo fundo e iam vazar entre treino e teste.
+    // ordena antes pra depender so da semente
     std::vector<std::string> order(groups.begin(), groups.end());
     std::mt19937 rng(seed);
     std::shuffle(order.begin(), order.end(), rng);
@@ -225,32 +225,42 @@ std::vector<Record> readManifest(const std::string& root, const std::string& man
     return records;
 }
 
+Tile cropTile(const Image& image, const std::vector<Box>& boxes, int x, int y, int side) {
+    if (x < 0 || y < 0 || x >= image.w || y >= image.h) {
+        throw std::runtime_error("Tile fora da imagem");
+    }
+    Tile tile{ x, y, side, std::min(side, image.w - x), std::min(side, image.h - y), {} };
+    // mantem so a parte visivel das caixas q cruzam a borda; se sobrar pouco vira regiao ignorada, senao a rede
+    // aprende a detectar pedaco de defeito
+    for (auto b : boxes) {
+        const float area = (b.x2 - b.x1) * (b.y2 - b.y1);
+        b.x1 = std::clamp(b.x1 - x, 0.f, float(tile.validW));
+        b.x2 = std::clamp(b.x2 - x, 0.f, float(tile.validW));
+        b.y1 = std::clamp(b.y1 - y, 0.f, float(tile.validH));
+        b.y2 = std::clamp(b.y2 - y, 0.f, float(tile.validH));
+        if (b.x2 > b.x1 && b.y2 > b.y1) {
+            b.ignore = b.ignore || (b.x2 - b.x1) * (b.y2 - b.y1) < MinVisibleFraction * area;
+            tile.boxes.push_back(b);
+        }
+    }
+    return tile;
+}
+
 std::vector<Tile> tiles(const Image& image, const std::vector<Box>& boxes, int side, int overlap) {
     if (side < 32 || side % 32 || overlap < 0 || overlap >= side) {
         throw std::runtime_error("Tile deve ser multiplo de 32; 0 <= overlap < tile");
     }
-    // Mantem a parte visivel das caixas que atravessam a borda do tile.
     std::vector<Tile> out;
     for (int y : starts(image.h, side, overlap)) {
         for (int x : starts(image.w, side, overlap)) {
-            Tile tile{ x, y, side, std::min(side, image.w - x), std::min(side, image.h - y), {} };
-            for (auto b : boxes) {
-                b.x1 = std::clamp(b.x1 - x, 0.f, float(tile.validW));
-                b.x2 = std::clamp(b.x2 - x, 0.f, float(tile.validW));
-                b.y1 = std::clamp(b.y1 - y, 0.f, float(tile.validH));
-                b.y2 = std::clamp(b.y2 - y, 0.f, float(tile.validH));
-                if (b.x2 > b.x1 && b.y2 > b.y1) {
-                    tile.boxes.push_back(b);
-                }
-            }
-            out.push_back(tile);
+            out.push_back(cropTile(image, boxes, x, y, side));
         }
     }
     return out;
 }
 
 namespace {
-// Com contraste 1 e brilho 0, devolve exatamente pixel / 255.
+// contraste 1 e brilho 0 da exatamente pixel / 255
 float adjustIntensity(uint8_t pixel, const Augmentation& augmentation) {
     const float value = augmentation.contrast * (pixel / 255.f) +
                         (1 - augmentation.contrast) * .5f + augmentation.brightness;
@@ -267,11 +277,11 @@ void putTile(const Image& image, const Tile& tile, TensorPtr input, int batch,
     const int last = tile.side - 1;
     for (int y = 0; y < tile.side; ++y) {
         for (int x = 0; x < tile.side; ++x) {
-            // Inverso de transformBoxes: desfaz a transposicao e depois os flips.
+            // inverso da transformacao das caixas: primeiro desfaz a transposicao, depois os flips
             const int u = augmentation.transpose ? y : x, v = augmentation.transpose ? x : y;
             const int sx = augmentation.flipX ? last - u : u, sy = augmentation.flipY ? last - v : v;
             const bool inside = sx < tile.validW && sy < tile.validH;
-            // O padding fora da placa continua zero, como na inferencia.
+            // padding fora da placa fica zero igual na inferencia
             dst[y * tile.side + x] = inside ? adjustIntensity(image.pixels[(tile.y + sy) * image.w + tile.x + sx], augmentation) : 0.f;
         }
     }
@@ -303,9 +313,9 @@ std::vector<Box> infer(Network& net, const Image& image, int side, int overlap, 
     std::vector<Box> all;
     if (trace) *trace = {};
     constexpr int unlimited = std::numeric_limits<int>::max();
-    // A inferencia percorre a grade completa, sem consultar anotacoes.
+    // a inferencia passa pela grade toda sem olhar anotacao
     const auto grid = tiles(image, {}, side, overlap);
-    // 8 tiles de 256x256 por lote; tiles maiores reduzem o lote para manter a memoria.
+    // 8 tiles de 256x256 por lote, tile maior diminui o lote pra caber na memoira
     const int maxBatch = std::clamp(8 * 256 * 256 / (side * side), 1, 8);
     for (size_t start = 0; start < grid.size(); start += maxBatch) {
         const int batchSize = std::min(size_t(maxBatch), grid.size() - start);
@@ -324,7 +334,7 @@ std::vector<Box> infer(Network& net, const Image& image, int side, int overlap, 
                     const float centerX = (box.x1 + box.x2) / 2;
                     const float centerY = (box.y1 + box.y2) / 2;
                     if (centerX < 0 || centerY < 0 || centerX >= tile.validW || centerY >= tile.validH) {
-                        continue;  // Centro no padding ou fora do tile: sem suporte nos pixels deste tile.
+                        continue;  // centro no padding ou fora do tile, nao tem pixel desse tile pra sustentar
                     }
                     box.x1 = std::clamp(box.x1, 0.f, float(tile.validW)) + tile.x;
                     box.x2 = std::clamp(box.x2, 0.f, float(tile.validW)) + tile.x;
@@ -345,7 +355,7 @@ std::vector<Box> infer(Network& net, const Image& image, int side, int overlap, 
             auto kept = nms(std::move(candidates), 0.5f, trace ? unlimited : DetectionLimit);
             if (trace) {
                 append(kept, (*trace)[TileNms]);
-                // O NMS devolve em ordem de escore: o prefixo equivale a rodar com o limite.
+                // o nms ja devolve ordenado por escore, entao pegar o prefixo é igual rodar com o limite
                 if (kept.size() > DetectionLimit) kept.resize(DetectionLimit);
             }
             append(kept, all);

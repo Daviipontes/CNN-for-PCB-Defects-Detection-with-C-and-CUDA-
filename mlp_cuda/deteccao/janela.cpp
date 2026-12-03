@@ -1,6 +1,6 @@
 #include "deteccao/janela.h"
 
-#include "third_party/stb_image.h"  // a implementacao fica em dataset/imagem.cpp
+#include "third_party/stb_image.h"  // a implementacao fica no dataset/imagem.cpp
 
 #include <algorithm>
 #include <cmath>

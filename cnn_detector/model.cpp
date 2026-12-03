@@ -26,7 +26,7 @@ TensorPtr Tape::conv(TensorPtr input, Conv& layer) {
                 output->value->p, input->b, input->c, input->h, input->w,
                 layer.out, layer.k, layer.stride);
 
-    // A captura por shared_ptr mantem os tensores vivos ate backward().
+    // capturar o shared_ptr segura os tensores vivos ate o backward()
     operations.push_back([input, output, &layer] {
         convBackward(input->value->p, layer.weights.value->p, output->grad->p,
                      input->grad->p, layer.weights.grad->p, layer.bias.grad->p,
@@ -68,7 +68,7 @@ TensorPtr Tape::up(TensorPtr input) {
 }
 
 void Tape::backward() {
-    // A ordem inversa e topologica: cada tensor ja recebeu o gradiente de todos os consumidores.
+    // ordem inversa ja é topologica: cada tensor ja recebeu o grad de todo mundo q usa ele
     for (auto operation = operations.rbegin(); operation != operations.rend(); ++operation) {
         (*operation)();
     }
@@ -77,9 +77,9 @@ void Tape::backward() {
 
 namespace {
 constexpr int BackboneLayers = 5;
-constexpr int FirstResidualStage = 2;  // Stride 8, a primeira escala usada pela FPN.
+constexpr int FirstResidualStage = 2;  // stride 8, primeira escala q a fpn usa
 
-// Versao do checkpoint: 1 base, 2 com P2, 3 residual, 4 residual com P2.
+// versao do checkpoint: 1 base, 2 com p2, 3 residual, 4 residual + p2
 int32_t architectureVersion(bool p2, bool residual) {
     return 1 + int32_t(p2) + 2 * int32_t(residual);
 }
@@ -90,16 +90,15 @@ Network::Network(unsigned seed, bool p2, bool residual) : p2_(p2), residual_(res
     auto add = [&](int inChannels, int outChannels, int kernel, int stride) {
         layers.push_back(std::make_unique<Conv>(inChannels, outChannels, kernel, stride, rng));
     };
-    // A ordem de criacao fixa os indices usados em forward() e no checkpoint:
-    // 0-4 backbone, 5-7 laterais da FPN, 8-10 refinamento 3x3, 11-22 cabecas (4 por escala),
-    // 23-28 P2 (opcional) e, por ultimo, os blocos residuais.
-    // Backbone com strides 2, 4, 8, 16 e 32; canais pequenos de proposito.
+    // a ordem de criacao fixa os indices do forward() e do checkpoint:
+    // 0-4 backbone, 5-7 laterais fpn, 8-10 refino 3x3, 11-22 cabecas (4 por escala), 23-28 p2 (opcional) e depois os residuais
+    // backbone com strides 2, 4, 8, 16 e 32, poucos canais de proposito
     add(1, 8, 3, 2);
     add(8, 12, 3, 2);
     add(12, 16, 3, 2);
     add(16, 24, 3, 2);
     add(24, 32, 3, 2);
-    // Laterais e convolucoes de refinamento da FPN top-down.
+    // laterais e convs de refinamento da fpn top-down
     add(32, 16, 1, 1);
     add(24, 16, 1, 1);
     add(16, 16, 1, 1);
@@ -114,22 +113,21 @@ Network::Network(unsigned seed, bool p2, bool residual) : p2_(p2), residual_(res
         auto& cls = *layers[layers.size() - 3];
         auto& box = *layers.back();
         sync();
-        // logit(0.01): prior de 1% para que o fundo, majoritario, nao domine a perda no inicio.
+        // logit(0.01): prior de 1% pro fundo (q é maioria) nao dominar a perda no comeco
         std::fill_n(cls.bias.value->p, Classes, -4.59512f);
-        // softplus(3.9815) = 4: caixas iniciais com lado de 4 strides, a escala preferida pela
-        // atribuicao de alvos; offsets de centro nulos.
+        // softplus(3.9815) = 4: caixa inicial com lado de 4 strides (a escala q a atribuicao prefere) e offset de centro zero
         std::fill_n(box.weights.value->p, box.weights.value->n, 0.f);
         box.bias.value->p[2] = box.bias.value->p[3] = 3.981515f;
     };
 
     for (int level = 0; level < 3; ++level) addHead();
     if (p2_) {
-        // P2 combina a camada de stride 4 do backbone com o contexto de P3.
+        // p2 junta o stride 4 do backbone com o contexto do p3
         add(12, 16, 1, 1);
         add(16, 16, 3, 1);
         addHead();
     }
-    // Por ultimo: preserva os indices  e a sequencia do RNG das versoes sem blocos residuais.
+    // por ultimo pra manter os indices e a sequencia do rng das versoes sem residual
     if (residual_) addResidualBlocks(rng);
 }
 
@@ -139,14 +137,14 @@ void Network::addResidualBlocks(std::mt19937& rng) {
         const int channels = layers[stage]->out;
         layers.push_back(std::make_unique<Conv>(channels, channels, 3, 1, rng));
         layers.push_back(std::make_unique<Conv>(channels, channels, 3, 1, rng));
-        // Ramo nulo: o bloco comeca como identidade, o que estabiliza o treino sem BatchNorm.
+        // ramo zerado: o bloco comeca como identidade, ajuda a estabilizar sem batchnorm
         Parameter& weights = layers.back()->weights;
         sync();
         std::fill_n(weights.value->p, weights.value->n, 0.f);
     }
 }
 
-// relu(x + conv(relu(conv(x)))): amplia o campo receptivo sem mudar a resolucao.
+// relu(x + conv(relu(conv(x)))): aumenta o campo receptivo sem mudar a resolucao
 TensorPtr Network::residualBlock(TensorPtr input, int block, Tape& tape) {
     Conv& first = *layers[residualStart_ + 2 * block];
     Conv& second = *layers[residualStart_ + 2 * block + 1];
@@ -168,7 +166,7 @@ std::vector<Level> Network::forward(TensorPtr input, Tape& tape) {
         backbone.push_back(input);
     }
 
-    // FPN top-down: o contexto da escala grossa e somado aos detalhes da escala fina.
+    // fpn top-down: soma o contexto da escala grossa nos detalhes da fina
     auto p5 = tape.conv(backbone[4], *layers[5]);
     auto p4 = tape.add(tape.conv(backbone[3], *layers[6]), tape.up(p5));
     auto p3 = tape.add(tape.conv(backbone[2], *layers[7]), tape.up(p4));
@@ -176,7 +174,7 @@ std::vector<Level> Network::forward(TensorPtr input, Tape& tape) {
     std::vector<Level> predictions;
 
     const auto predict = [&](const TensorPtr& features, int headStart, int stride) {
-        // Convolucoes 1x1 = uma MLP por posicao, com pesos compartilhados na escala.
+        // conv 1x1 = uma mlp por posicao com pesos compartilhados na escala
         auto classFeatures = tape.relu(tape.conv(features, *layers[headStart]));
         auto classLogits = tape.conv(classFeatures, *layers[headStart + 1]);
         auto boxFeatures = tape.relu(tape.conv(features, *layers[headStart + 2]));
@@ -225,7 +223,7 @@ void Network::update(float lr, float clip) {
             norm += double(g) * g;
         }
     }
-    // Clipping pela norma global: evita passos excessivos no inicio do treino.
+    // clipping pela norma global pra nao dar passo gigante no incio do treino
     float scale = norm > clip * clip ? clip / std::sqrt(norm) : 1;
     ++steps;
     for (auto* p : parameters()) {

@@ -1,4 +1,4 @@
-"""Desenha as previsões do comando detect sobre a imagem original."""
+"""desenha as previsoes do detect em cima da imagem original"""
 
 import argparse
 import csv
@@ -35,7 +35,7 @@ def desenhar(imagem, deteccoes, titulo):
         confianca = deteccao.get("confianca")
         cor = CORES.get(classe, "white")
 
-        # O CSV usa limites finais exclusivos. O retângulo do Pillow é inclusivo.
+        # o csv usa fim exclusivo e o retangulo do pillow é inclusivo
         x0 = max(0, floor(float(deteccao["xmin"])))
         y0 = max(0, floor(float(deteccao["ymin"])))
         x1 = min(imagem.width - 1, ceil(float(deteccao["xmax"])) - 1)
@@ -61,7 +61,7 @@ def ler_ground_truth(caminho_xml):
         caixa = objeto.find("bndbox")
         if caixa is None:
             continue
-        # XML Pascal VOC usa xmin/ymin em base 1 e borda maxima inclusiva.
+        # xml voc usa xmin/ymin base 1 e borda max inclusiva
         caixas.append({
             "classe": objeto.findtext("name", "classe_desconhecida"),
             "xmin": float(caixa.findtext("xmin")) - 1,

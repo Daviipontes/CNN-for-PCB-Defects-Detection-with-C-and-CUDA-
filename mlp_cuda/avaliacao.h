@@ -7,20 +7,20 @@
 #include <string>
 #include <vector>
 
-// argmax de cada linha de saidas [amostras x classes].
+// argmax de cada linha das saidas [amostras x classes]
 std::vector<int> classesPrevistas(const std::vector<float>& saidas, int classes);
 
-// Entre 0 e 1.
+// entre 0 e 1
 double acuracia(const std::vector<int>& previstas, const std::vector<int>& reais);
 
-// Matriz de confusao [classes x classes]: linha = classe real, coluna = classe prevista.
+// matriz de confusao [classes x classes], linha = real, coluna = prevista
 std::vector<int> matrizConfusao(const std::vector<int>& previstas, const std::vector<int>& reais, int classes);
 
-// Imprime a matriz com o nome de cada classe e o acerto por classe (recall).
+// imprime a matriz com o nome das classes e o recall de cada uma
 void imprimirMatrizConfusao(std::ostream& saida, const std::vector<int>& confusao,
                             const std::vector<std::string>& nomes);
 
-// Grava "indice,classe_real,classe_prevista" para cada amostra. Lanca std::runtime_error se falhar.
+// grava "indice,classe_real,classe_prevista" por amostra, lanca runtime_error se der ruim
 void gravarPrevisoes(const std::string& caminho, const std::vector<int>& previstas,
                      const std::vector<int>& reais, const std::vector<std::string>& nomes);
 

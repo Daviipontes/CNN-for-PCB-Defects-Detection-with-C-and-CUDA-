@@ -6,8 +6,8 @@
 #include <string>
 #include <vector>
 
-// Desenha cada deteccao (retangulo + "classe confianca", uma cor por classe) sobre a imagem
-// colorida e grava em 'saida'. Unico modulo que usa OpenCV.
+// desenha cada deteccao (retangulo + "classe confianca", uma cor por classe) na imagem colorida e grava em 'saida'.
+// unico modulo q usa opencv
 void desenharDeteccoes(const std::string& imagem, const std::vector<Deteccao>& deteccoes,
                        const std::string& saida);
 

@@ -11,7 +11,7 @@ inline void verificarCUDA(cudaError_t erro, const char* etapa) {
         throw std::runtime_error(std::string(etapa) + ": " + cudaGetErrorString(erro));
 }
 
-// RAII sobre cudaMalloc/cudaFree: nenhum buffer vaza quando uma excecao interrompe o treino.
+// raii em cima do cudamalloc/cudafree, nenhum buffer vaza se uma excecao parar o treino
 template <typename T>
 class MemoriaGPU {
 public:

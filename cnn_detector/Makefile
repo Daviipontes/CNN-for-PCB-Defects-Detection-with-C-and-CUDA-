@@ -9,7 +9,7 @@ all: detector_cpu
 build:
 	mkdir -p build
 
-# backend.cu compila como C++ (backend CPU, sem GPU) ou com nvcc (CUDA, opcionalmente cuDNN).
+# backend.cu compila como c++ (backend cpu, sem gpu) ou com nvcc (cuda, cudnn opcional)
 build/backend_cpu.o: backend.cu backend.h | build
 	$(CXX) $(FLAGS) -x c++ -c $< -o $@
 
@@ -22,7 +22,7 @@ build/backend_cuda_cudnn.o: backend.cu backend.h | build
 build/%.o: %.cpp $(HEADERS) | build
 	$(CXX) $(FLAGS) -c $< -o $@
 
-# Reaproveita a unidade que contem a implementacao do stb_image.
+# reaproveita a unidade q tem a implementacao do stb_image
 build/imagem.o: ../mlp_cuda/dataset/imagem.cpp | build
 	$(CXX) $(FLAGS) -c $< -o $@
 

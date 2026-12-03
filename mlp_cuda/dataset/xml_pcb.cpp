@@ -5,7 +5,7 @@
 
 namespace {
 
-// Valor do texto entre <tag> e </tag>, procurando a partir de 'pos'. Atualiza 'pos' para depois da tag.
+// texto entre <tag> e </tag> a partir de 'pos', e move 'pos' pra depois da tag
 bool valorTag(const std::string& xml, const char* tag, size_t& pos, std::string& valor) {
     const std::string abre = std::string("<") + tag + ">", fecha = std::string("</") + tag + ">";
     const size_t i = xml.find(abre, pos);
