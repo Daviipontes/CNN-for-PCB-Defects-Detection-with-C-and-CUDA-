@@ -9,7 +9,6 @@
 #include <string>
 #include <vector>
 
-// Converte um argumento da linha de comando em inteiro, com mensagem de erro legivel.
 static int lerInteiro(const char* texto, const char* nome) {
     try {
         size_t lidos = 0;
@@ -19,10 +18,8 @@ static int lerInteiro(const char* texto, const char* nome) {
     throw std::runtime_error(std::string(nome) + " deve ser um numero inteiro: " + texto);
 }
 
-// Programa principal: carrega o dataset de defeitos de PCB, treina o MLP na GPU e avalia.
-// Uso: ./mlp_cuda [arquivo_zip] [epocas] [tamanho_lote]
-// O zip (padrao: ../archive.zip) e lido direto, sem extrair; ver dataset/dataset_pcb.h.
-// A saida tem nome FIXO: saida.csv (previsoes do conjunto de teste), no diretorio de execucao.
+// Uso: ./mlp_cuda [arquivo_zip=../archive.zip] [epocas=100] [tamanho_lote=32]
+// Grava as previsoes do conjunto de teste em ./saida.csv (nome fixo).
 int main(int argc, char** argv) {
     if (argc > 4) {
         std::cerr << "Uso: " << argv[0] << " [arquivo_zip] [epocas] [tamanho_lote]\n";
@@ -30,7 +27,6 @@ int main(int argc, char** argv) {
     }
 
     try {
-        // Parametros opcionais (padrao: 100 epocas, lotes de 32 amostras).
         const std::string caminhoZip = argc >= 2 ? argv[1] : "../archive.zip";
         ConfiguracaoTreino config;
         config.epocas = 100;
@@ -48,25 +44,19 @@ int main(int argc, char** argv) {
         std::cout << "Treino: " << treino.amostras << " amostras | Teste: " << teste.amostras
                   << " amostras | Entradas: " << treino.dimensao << " | Classes: " << treino.classes << '\n';
 
-        // Arquitetura: entrada (pixels), duas camadas ocultas (tanh), uma saida linear por classe.
-        // Cada saida e treinada para 1 na classe correta e 0 nas demais (MSE sobre one-hot).
+        // Saida linear treinada com MSE sobre alvos one-hot; a classe prevista e a maior saida.
         ModeloMLP modelo = criarMLP({treino.dimensao, 128, 64, treino.classes}, Ativacao::Tanh, 42);
 
-        // Cria o contexto CUDA fora da medicao de tempo.
         inicializarCUDA();
         const auto inicio = std::chrono::steady_clock::now();
-
-        // Treina TODA a rede na GPU em uma chamada.
         const std::vector<float> perdas = treinarMLP(modelo, treino.entradas, treino.alvos, config);
 
         const double segundos = std::chrono::duration<double>(std::chrono::steady_clock::now() - inicio).count();
 
-        // Mostra a perda em 10 pontos do treino.
         const int intervalo = config.epocas >= 10 ? config.epocas / 10 : 1;
         for (int e = intervalo; e <= config.epocas; e += intervalo)
             std::cout << "Epoca " << e << " - perda (MSE): " << perdas[e - 1] << '\n';
 
-        // Avaliacao nos dois conjuntos.
         const std::vector<int> previstoTreino = classesPrevistas(preverMLP(modelo, treino.entradas), treino.classes);
         const std::vector<int> previstoTeste = classesPrevistas(preverMLP(modelo, teste.entradas), teste.classes);
 

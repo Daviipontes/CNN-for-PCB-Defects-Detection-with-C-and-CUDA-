@@ -4,7 +4,8 @@
 #include <cmath>
 #include <stdexcept>
 
-// Decodificador de imagens em um unico cabecalho (dominio publico). So JPEG e PNG, so memoria.
+// Unica unidade com STB_IMAGE_IMPLEMENTATION: deteccao/ e cnn_detector/ ligam este objeto.
+// Os pragmas silenciam avisos do codigo de terceiros.
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"

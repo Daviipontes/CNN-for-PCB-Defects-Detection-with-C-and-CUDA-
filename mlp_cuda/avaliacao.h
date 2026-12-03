@@ -7,12 +7,10 @@
 #include <string>
 #include <vector>
 
-// Metricas de classificacao, independentes da GPU.
-
-// Classe prevista de cada amostra = indice da maior saida da rede. saidas: [amostras x classes].
+// argmax de cada linha de saidas [amostras x classes].
 std::vector<int> classesPrevistas(const std::vector<float>& saidas, int classes);
 
-// Fracao de acertos (0 a 1).
+// Entre 0 e 1.
 double acuracia(const std::vector<int>& previstas, const std::vector<int>& reais);
 
 // Matriz de confusao [classes x classes]: linha = classe real, coluna = classe prevista.

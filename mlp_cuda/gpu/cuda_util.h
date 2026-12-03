@@ -6,14 +6,12 @@
 #include <stdexcept>
 #include <string>
 
-// Converte erros da API CUDA em excecoes com mensagem legivel.
 inline void verificarCUDA(cudaError_t erro, const char* etapa) {
     if (erro != cudaSuccess)
         throw std::runtime_error(std::string(etapa) + ": " + cudaGetErrorString(erro));
 }
 
-// Buffer na memoria da GPU que se libera sozinho ao sair de escopo (inclusive em caso de
-// excecao). Faz o papel do try/catch com cudaFree, util quando ha muitos buffers.
+// RAII sobre cudaMalloc/cudaFree: nenhum buffer vaza quando uma excecao interrompe o treino.
 template <typename T>
 class MemoriaGPU {
 public:

@@ -13,16 +13,7 @@
 #include <stdexcept>
 #include <vector>
 
-// Interface publica do processamento (ver processamento.h): so orquestra o treino.
-// Os detalhes da GPU ficam em gpu/:
-//  - gemm: produto de matrizes com memoria compartilhada e registradores (tiles), com vies,
-//    ativacao e derivada fundidos no mesmo kernel;
-//  - kernels_aux: soma por coluna, perda MSE e montagem do lote;
-//  - otimizador: SGD/Adam, um unico lancamento atualiza todos os parametros;
-//  - rede: layout dos parametros, buffers de ativacao e propagacao.
-// Pesos, ativacoes, gradientes e o conjunto de dados ficam na GPU durante TODO o treino.
-
-// ==================== FUNCOES DA INTERFACE ====================
+// Pesos, ativacoes, gradientes e o conjunto de dados ficam na GPU durante todo o treino.
 
 void inicializarCUDA() {
     verificarCUDA(cudaFree(0), "Inicializacao do CUDA");
@@ -32,7 +23,7 @@ ModeloMLP criarMLP(const std::vector<int>& camadas, Ativacao ativacao, unsigned 
     ModeloMLP modelo{camadas, ativacao, {}};
     if (camadas.size() < 2) throw std::runtime_error("A rede precisa de pelo menos 2 camadas");
     const Deslocamentos d = calcularDeslocamentos(camadas);
-    modelo.parametros.assign(d.total, 0.0f);  // vieses comecam em zero
+    modelo.parametros.assign(d.total, 0.0f);
 
     // He para ReLU (desvio = sqrt(2 / entradas)); LeCun para tanh/sigmoide (sqrt(1 / entradas)).
     std::mt19937 gerador(semente);
@@ -65,7 +56,8 @@ std::vector<float> treinarMLP(ModeloMLP& modelo,
     const int nParametros = static_cast<int>(d.total);
     const int lote = std::min(config.tamanhoLote, amostras);
 
-    // Reserva TODA a memoria do treino uma unica vez (prefixo d_ = device).
+    // Memoria reservada e dataset copiado uma unica vez: o laco de treino nao aloca e so
+    // envia os indices embaralhados de cada epoca.
     MemoriaGPU<float> d_parametros(d.total, "cudaMalloc parametros");
     MemoriaGPU<float> d_gradientes(d.total, "cudaMalloc gradientes");
     MemoriaGPU<float> d_m(d.total, "cudaMalloc estado do otimizador (m)");
@@ -81,7 +73,6 @@ std::vector<float> treinarMLP(ModeloMLP& modelo,
     for (size_t l = 0; l <= L; ++l)
         deltas.emplace_back((size_t)lote * (l == 0 ? 1 : camadas[l]), "cudaMalloc deltas");
 
-    // Copia parametros e o conjunto de dados INTEIRO para a GPU, uma unica vez.
     verificarCUDA(cudaMemcpy(d_parametros.get(), modelo.parametros.data(), d.total * sizeof(float),
                              cudaMemcpyHostToDevice), "cudaMemcpy parametros CPU -> GPU");
     verificarCUDA(cudaMemset(d_m.get(), 0, d.total * sizeof(float)), "cudaMemset m");
@@ -101,33 +92,25 @@ std::vector<float> treinarMLP(ModeloMLP& modelo,
     int passo = 0;
 
     for (int epoca = 0; epoca < config.epocas; ++epoca) {
-
-        // Nova ordem aleatoria a cada epoca: so os indices viajam para a GPU.
         std::shuffle(ordem.begin(), ordem.end(), gerador);
         verificarCUDA(cudaMemcpy(d_ordem.get(), ordem.data(), amostras * sizeof(int),
                                  cudaMemcpyHostToDevice), "cudaMemcpy ordem CPU -> GPU");
         verificarCUDA(cudaMemset(d_somaErros.get(), 0, sizeof(float)), "cudaMemset soma dos erros");
 
-        // O ultimo lote pode ter menos amostras que os anteriores.
         for (int inicio = 0; inicio < amostras; inicio += lote) {
             const int linhas = std::min(lote, amostras - inicio);
 
-            // 1) Monta o lote na GPU a partir dos indices embaralhados.
             reunirLinhas(d_entradas.get(), d_ordem.get() + inicio, rede.ativacoes[0].get(), linhas, nEntrada);
             reunirLinhas(d_alvos.get(), d_ordem.get() + inicio, d_alvosLote.get(), linhas, nSaida);
-
-            // 2) Propagacao.
             propagar(camadas, modelo.ativacao, d, P, rede, linhas);
-
-            // 3) Perda e gradiente da saida: delta[L] = 2 (previsto - alvo) / n.
             perdaMSE(rede.ativacoes[L].get(), d_alvosLote.get(), deltas[L].get(), linhas * nSaida,
                      d_somaErros.get());
 
-            // 4) Retropropagacao (regra da cadeia), da ultima camada para a primeira:
-            //    dW[l]    = A[l]^T * delta[l+1]                 (GEMM com A transposta)
-            //    db[l]    = soma no lote de delta[l+1]          (soma por coluna)
-            //    delta[l] = (delta[l+1] * W[l]^T) * f'(A[l])    (GEMM com W transposta + derivada)
-            //    Nenhum peso muda aqui: todas as camadas usam os pesos de antes da atualizacao.
+            // Retropropagacao, da ultima camada para a primeira:
+            //   dW[l]    = A[l]^T * delta[l+1]                 (GEMM com A transposta)
+            //   db[l]    = soma no lote de delta[l+1]          (soma por coluna)
+            //   delta[l] = (delta[l+1] * W[l]^T) * f'(A[l])    (GEMM com W transposta + derivada)
+            // Todas as camadas usam os pesos de antes da atualizacao.
             for (size_t l = L; l-- > 0;) {
                 const int nIn = camadas[l], nOut = camadas[l + 1];
                 gemm(rede.ativacoes[l].get(), deltas[l + 1].get(), G + d.W[l], nIn, nOut, linhas,
@@ -139,7 +122,6 @@ std::vector<float> treinarMLP(ModeloMLP& modelo,
                          modelo.ativacao);
             }
 
-            // 5) Um lancamento atualiza todos os parametros.
             ++passo;
             passoOtimizador(config.otimizador, P, d_m.get(), d_v.get(), G, nParametros,
                             config.taxaAprendizado, passo);
@@ -152,7 +134,6 @@ std::vector<float> treinarMLP(ModeloMLP& modelo,
         historico.push_back(somaErros / (static_cast<float>(amostras) * nSaida));
     }
 
-    // Devolve os parametros treinados para a CPU.
     verificarCUDA(cudaMemcpy(modelo.parametros.data(), P, d.total * sizeof(float),
                              cudaMemcpyDeviceToHost), "cudaMemcpy parametros GPU -> CPU");
     return historico;

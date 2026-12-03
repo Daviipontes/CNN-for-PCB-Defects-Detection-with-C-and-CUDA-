@@ -6,11 +6,9 @@
 #include <string>
 #include <vector>
 
-// Monta o dataset de defeitos de PCB direto do archive.zip (sem extrair nada em disco).
-//
-// Cada defeito anotado nos XML (<bndbox>) vira uma amostra (ver recortesDaImagem). A classe e a
-// pasta do defeito em Annotations/. A divisao treino/teste e feita POR IMAGEM, estratificada por
-// classe, para que defeitos da mesma placa nao aparecam nos dois conjuntos.
+// Le o archive.zip sem extrair (ou a pasta ja extraida). Cada <bndbox> vira uma amostra (ver
+// recortesDaImagem) e a classe e a pasta em Annotations/. A divisao treino/teste e por imagem,
+// estratificada por classe: defeitos da mesma foto nunca aparecem nos dois conjuntos.
 struct DatasetPCB {
     Dados treino, teste;
     std::vector<std::string> classes;  // nome de cada classe (indice = rotulo)

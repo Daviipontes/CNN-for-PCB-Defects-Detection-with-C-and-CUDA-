@@ -4,7 +4,6 @@
 
 #include <cmath>
 
-// Uma thread por parametro.
 __global__ void kernelSGD(float* __restrict__ p, float* __restrict__ velocidade,
                           const float* __restrict__ g, int n, float taxa, float momento) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
@@ -34,7 +33,7 @@ void passoOtimizador(Otimizador tipo, float* p, float* m, float* v, const float*
     const int blocos = (n + 255) / 256;
     if (tipo == Otimizador::Adam) {
         const float beta1 = 0.9f, beta2 = 0.999f, eps = 1e-8f;
-        // As correcoes de vies so dependem do passo: calculadas uma vez na CPU.
+        // As correcoes de vies so dependem do passo: calculadas uma vez na CPU, nao por thread.
         const float c1 = 1.0f - std::pow(beta1, static_cast<float>(passo));
         const float c2 = 1.0f - std::pow(beta2, static_cast<float>(passo));
         kernelAdam<<<blocos, 256>>>(p, m, v, g, n, taxa, beta1, beta2, eps, c1, c2);

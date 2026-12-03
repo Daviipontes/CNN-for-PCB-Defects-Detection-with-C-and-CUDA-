@@ -3,21 +3,22 @@
 
 #include <cstdint>
 #include <fstream>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
 
-// Le entradas de um .zip direto do disco (o archive.zip tem ~2 GB: nada e carregado por inteiro).
+// Le entradas de um .zip sob demanda (o archive.zip tem ~2 GB: nada e carregado por inteiro).
 // Suporta os metodos "armazenado" e "deflate" e o campo extra zip64 das entradas.
+// Se o caminho for uma pasta, le os arquivos dela com os mesmos nomes relativos.
 class LeitorZip {
 public:
-    // Abre o zip e le o diretorio central. Lanca std::runtime_error se o arquivo for invalido.
+    // Lanca std::runtime_error se o arquivo nao for um zip valido.
     explicit LeitorZip(const std::string& caminho);
 
-    // Caminhos de todos os arquivos do zip (diretorios nao entram).
+    // Somente arquivos; entradas de diretorio ficam de fora.
     std::vector<std::string> nomes() const;
 
-    // Descomprime uma entrada na memoria.
     std::vector<std::uint8_t> ler(const std::string& nome);
 
 private:
@@ -26,6 +27,7 @@ private:
         std::uint64_t tamComprimido, tamOriginal, deslocamento;
     };
     std::ifstream arquivo;
+    std::filesystem::path pasta;
     std::map<std::string, Entrada> entradas;
 
     void lerBytes(std::uint64_t posicao, void* destino, size_t n);

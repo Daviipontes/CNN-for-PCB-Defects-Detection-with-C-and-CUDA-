@@ -95,13 +95,14 @@ DatasetPCB carregarPCB(const std::string& caminhoZip, int lado, float fracaoTest
     const int dimensao = lado * lado;
     std::mt19937 gerador(semente);
 
-    // Divisao por imagem, estratificada por classe.
     Dados treino, teste;
     treino.classes = teste.classes = C;
     for (int c = 0; c < C; ++c) {
         std::vector<ImagemAnotada> daClasse;
         for (const ImagemAnotada& im : imagens)
             if (im.classe == c) daClasse.push_back(im);
+        // Ordenar antes de embaralhar deixa a divisao dependente so da semente, nao da ordem
+        // das entradas no zip. deteccao/gerar_amostras.cpp repete exatamente esta divisao.
         std::sort(daClasse.begin(), daClasse.end(),
                   [](const ImagemAnotada& a, const ImagemAnotada& b) { return a.xml < b.xml; });
         std::shuffle(daClasse.begin(), daClasse.end(), gerador);

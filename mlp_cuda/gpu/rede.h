@@ -6,8 +6,6 @@
 
 #include <vector>
 
-// Estrutura da rede na GPU: onde ficam os parametros e as ativacoes de cada camada.
-
 // Posicao de cada W e b dentro do vetor unico de parametros [W0 b0 W1 b1 ...].
 struct Deslocamentos {
     std::vector<size_t> W, b;
@@ -29,7 +27,7 @@ struct AtivacoesGPU {
 void propagar(const std::vector<int>& camadas, Ativacao ativacao, const Deslocamentos& d,
               const float* parametros, AtivacoesGPU& rede, int linhas);
 
-// Validacoes de entrada (lancam std::runtime_error).
+// Lancam std::runtime_error com a causa.
 void validarModelo(const ModeloMLP& modelo);
 int contarAmostras(const std::vector<float>& dados, int porAmostra, const char* nome);
 

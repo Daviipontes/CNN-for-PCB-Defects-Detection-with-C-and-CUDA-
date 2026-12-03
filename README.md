@@ -1,86 +1,133 @@
-# Rede neural MLP: C++ + CUDA
+# Detecção de defeitos em PCB com C++ e CUDA
 
-O programa classifica defeitos de placas de circuito impresso (PCB_DATASET, `archive.zip`) em 6 classes (`Missing_hole`, `Mouse_bite`, `Open_circuit`, `Short`, `Spur`, `Spurious_copper`). Um perceptron multicamadas (MLP) e treinado inteiramente na GPU e as previsoes do conjunto de teste sao gravadas em `saida.csv`.
+Detecção dos seis defeitos do PCB_DATASET (`Missing_hole`, `Mouse_bite`, `Open_circuit`,
+`Short`, `Spur`, `Spurious_copper`) com redes neurais escritas do zero em C++ e CUDA,
+sem PyTorch nem cuBLAS.
 
-## Dataset
+| Módulo | Abordagem | Placa de referência |
+| --- | --- | --- |
+| [`cnn_detector/`](cnn_detector/README.md) | CNN + FPN com cabeças MLP por posição. Detecção densa multiescala, várias caixas por imagem. | Não precisa |
+| [`mlp_cuda/`](#baseline-mlp-mlp_cuda) | Baseline: MLP com GEMM próprio. Classificador de recortes e detector por diferença com a placa sem defeito. | O detector precisa |
 
-O programa le o `archive.zip` direto, sem extrair nada em disco (o zip tem ~2 GB e e lido por entrada). Para cada defeito anotado nos XML de `Annotations/`, recorta uma janela com o dobro do tamanho da caixa, converte para tons de cinza, reduz para 32x32 e padroniza (media 0, desvio 1). A divisao 80/20 e feita por imagem e estratificada por classe. As imagens rotacionadas (`rotation/`) nao sao usadas. A leitura (zip + JPEG) e feita na CPU, uma vez, antes do treino.
+O `cnn_detector` é o detector principal. Compilação, treino e avaliação estão no
+[README do módulo](cnn_detector/README.md#compilação). O restante deste arquivo documenta a baseline.
 
-## Requisitos
+## Baseline MLP (`mlp_cuda/`)
 
-- CUDA Toolkit com `nvcc`
-- g++, make e zlib (`zlib1g-dev`)
-- Python 3 (apenas para os testes sem GPU)
-- `third_party/stb_image.h` (decodificador JPEG/PNG de dominio publico, ja incluido)
+### Requisitos
 
-## Compilar
+- CUDA Toolkit (`nvcc`), g++ com C++17 e make
+- zlib (`zlib1g-dev`)
+- OpenCV 4 via `pkg-config`, apenas para o `detectar`
+- Python 3, apenas para os testes sem GPU
+
+O decodificador JPEG/PNG (`third_party/stb_image.h`, domínio público) já está no repositório.
+
+### Classificador
 
 ```bash
-make
-```
-
-O `Makefile` compila cada `.cpp` com `g++` e cada `.cu` com `nvcc` (sempre com `-I.`, pois os includes partem da raiz do projeto), guarda os objetos em `obj/` e liga tudo com `nvcc ... -lz -o mlp_cuda`. Arquivos novos em `dataset/` ou `gpu/` entram no build sem editar o `Makefile`.
-
-Para gerar codigo para a sua GPU: `make ARCH=sm_86` (troque pelo valor da sua placa).
-
-## Executar
-
-```bash
+cd mlp_cuda
+make                                # make ARCH=sm_86 gera código para a sua GPU
 ./mlp_cuda ../archive.zip 100 32
 ```
 
-Os tres argumentos sao opcionais: caminho do zip (padrao: `../archive.zip`), numero de epocas (padrao: 100) e amostras por lote (padrao: 32). O programa mostra a perda, a acuracia no treino e no teste, a matriz de confusao e o tempo de treino.
+| Argumento | Padrão | Descrição |
+| --- | --- | --- |
+| `arquivo_zip` | `../archive.zip` | Dataset compactado. Também aceita a pasta já extraída. |
+| `epocas` | `100` | Épocas de treino |
+| `tamanho_lote` | `32` | Amostras por passo do Adam |
 
-A rede e `1024 -> 128 -> 64 -> 6` (tanh nas ocultas, saida linear). Os rotulos viram vetores one-hot e a perda continua sendo MSE; a classe prevista e a maior saida. 
-A saida tem nome fixo, `saida.csv`, com as colunas `indice,classe_real,classe_prevista` (conjunto de teste).
+O programa imprime a perda, a acurácia de treino e teste, a matriz de confusão e o tempo de
+treino. As previsões do conjunto de teste vão para `saida.csv`
+(`indice,classe_real,classe_prevista`), com nome fixo, no diretório atual.
 
-## Arquivos
+**Dados.** O zip (~2 GB) é lido por entrada, sem extração em disco, uma única vez antes do treino.
+Cada `<bndbox>` vira uma amostra: janela quadrada centrada na caixa com o dobro do maior lado
+(mínimo de 64 px), em tons de cinza, reduzida para 32×32 pela média dos blocos e padronizada
+(média 0, desvio 1). A divisão 80/20 é por imagem, estratificada por classe, com semente 42.
+As imagens de `rotation/` não são usadas.
 
-CPU (compilada com g++):
+**Rede.** `1024 → 128 → 64 → 6`, tanh nas camadas ocultas e saída linear, treinada com MSE sobre
+alvos one-hot e Adam (taxa 0,001). A classe prevista é a maior saída.
 
-- `main.cpp`: so orquestra: le os argumentos, carrega o dataset, treina, avalia e mede o tempo.
-- `avaliacao.h` / `avaliacao.cpp`: classe prevista, acuracia, matriz de confusao e gravacao do CSV.
-- `dataset/dados.h`: struct `Dados` (entradas, alvos one-hot, rotulos).
-- `dataset/zip_reader.*`: `LeitorZip`, leitura de entradas do zip direto do disco (zlib, zip64).
-- `dataset/xml_pcb.*`: `lerAnotacao`, extrai `<filename>` e as caixas `<bndbox>` do XML.
-- `dataset/imagem.*`: `recortesDaImagem`, decodifica a imagem e gera um recorte padronizado por caixa.
-- `dataset/dataset_pcb.*`: `carregarPCB`, junta os modulos acima e faz a divisao treino/teste por imagem.
-- `third_party/stb_image.h`: biblioteca de terceiros (dominio publico) para decodificar JPEG/PNG.
+**Implementação na GPU.**
 
-GPU (compilada com nvcc):
+- Dataset, pesos, ativações e gradientes são copiados para a GPU uma vez. Durante o treino, a CPU
+  sincroniza uma vez por época, para ler a perda.
+- A cada época, só os índices embaralhados vão para a GPU; o lote é montado lá.
+- O GEMM usa tiles de 64×64 em memória compartilhada, e cada thread acumula 4×4 resultados em
+  registradores. As variantes transpostas calculam `Aᵀ·dZ` e `dZ·Wᵀ` sem copiar matrizes.
+- Epílogos fundidos: `f(X·W + b)` é um único lançamento no forward, e `(dZ·Wᵀ) ⊙ f'(A)` é um
+  único lançamento no backward. O kernel da perda MSE já devolve o gradiente da saída.
+- Os parâmetros ficam em um buffer contíguo, então um lançamento do otimizador (Adam ou SGD com
+  momento) atualiza a rede inteira.
+- O tempo medido cobre só o treino; o contexto CUDA é criado antes, em `inicializarCUDA()`.
 
-- `processamento.h`: interface entre a CPU e a GPU, sem nenhum tipo CUDA.
-- `processamento.cu`: implementa a interface (`criarMLP`, `treinarMLP`, `preverMLP`): o laco de treino.
-- `gpu/cuda_util.h`: `verificarCUDA` e `MemoriaGPU<T>` (buffer que se libera sozinho).
-- `gpu/ativacoes.cuh`: funcoes de ativacao e derivadas (dispositivo).
-- `gpu/gemm.*`: produto de matrizes com tiles e epilogo fundido.
-- `gpu/kernels_aux.*`: soma por coluna, perda MSE e montagem do lote.
-- `gpu/otimizador.*`: SGD e Adam.
-- `gpu/rede.*`: layout dos parametros, buffers de ativacao, propagacao e validacoes.
+**Código.**
 
-## Observacoes
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `main.cpp` | Argumentos, carga, treino, avaliação e medição de tempo |
+| `avaliacao.*` | Argmax, acurácia, matriz de confusão e `saida.csv` |
+| `processamento.h` | Interface CPU/GPU sem tipos CUDA, para `main.cpp` compilar com g++ |
+| `processamento.cu` | `criarMLP`, `treinarMLP` e `preverMLP` |
+| `dataset/zip_reader.*` | Leitura de entradas do zip (deflate, zip64) ou de uma pasta |
+| `dataset/xml_pcb.*` | `<filename>` e `<bndbox>` dos XML Pascal VOC |
+| `dataset/imagem.*` | Decodificação e recortes padronizados |
+| `dataset/dataset_pcb.*` | Montagem do dataset e divisão treino/teste |
+| `gpu/gemm.*` | Produto de matrizes com tiles e epílogo fundido |
+| `gpu/kernels_aux.*` | Soma por coluna, perda MSE e montagem do lote |
+| `gpu/otimizador.*` | SGD com momento e Adam |
+| `gpu/rede.*` | Layout dos parâmetros, buffers de ativação, forward e validações |
+| `gpu/cuda_util.h` | `verificarCUDA` e `MemoriaGPU<T>` (RAII) |
 
-- Pesos, ativacoes, gradientes e o conjunto de dados sao copiados para a GPU uma unica vez. Durante o treino, a CPU so espera a GPU uma vez por epoca, para ler a perda.
-- Os lotes sao embaralhados a cada epoca: somente os indices sao enviados, e o lote e montado na propria GPU. O ultimo lote pode ter menos amostras que os anteriores.
-- O produto de matrizes usa tiles em memoria compartilhada (64x64 por bloco) e cada thread acumula 4x4 resultados em registradores. As versoes transpostas calculam `A^T * dZ` e `dZ * W^T` na retropropagacao sem criar copias transpostas.
-- Passos elemento a elemento sao fundidos: `f(X * W + b)` e um unico lancamento na propagacao, e `(dZ * W^T) * f'(A)` e um unico lancamento na retropropagacao. A perda MSE ja devolve o gradiente da saida.
-- Todos os parametros ficam em um buffer continuo, entao um unico lancamento do otimizador (Adam ou SGD com momento) atualiza a rede inteira.
-- O tempo medido inclui apenas o treino. O contexto CUDA e criado antes, em `inicializarCUDA()`.
+O `Makefile` compila `.cpp` com g++ e `.cu` com nvcc, sempre com `-I.`. Arquivos novos em
+`dataset/` ou `gpu/` entram no build sem editar o `Makefile`.
 
-## Testes sem GPU
+### Detector com placa de referência (`mlp_cuda/deteccao/`)
+
+O classificador só rotula recortes já centrados no defeito. O detector localiza os defeitos na
+placa inteira e devolve caixa, classe e confiança:
+
+1. **Candidatos (CUDA).** Diferença absoluta entre a placa e a referência sem defeito
+   (`PCB_USED/NN.JPG`, alinhada pixel a pixel com `NN_*.jpg`), limiar 18 e dilatação 21×21.
+   Componentes conectados viram caixas. CPU e GPU calculam a mesma máscara; o programa compara
+   as duas e os tempos.
+2. **MLP (CUDA).** Mesma rede do classificador (`1024 → 128 → 64`), com 11 saídas por candidato:
+   `p` (existe defeito), 6 pontuações de classe e a caixa `(xc, yc, w, h)` relativa à janela.
+3. **Pós-processamento.** Confiança = `p` × probabilidade da classe, filtro de confiança mínima
+   (padrão 0,5), NMS com IoU 0,3, caixas desenhadas com OpenCV e `deteccoes.csv`.
+
+```bash
+make deteccao ARCH=sm_120
+./gerar_amostras ../archive.zip dados     # só CPU: amostras_treino.bin, amostras_teste.bin, lista_teste.txt
+./treinar_detector dados                  # GPU: modelo_detector.bin (30 épocas, 8 simetrias por amostra)
+mkdir -p saida
+./detectar dados/modelo_detector.bin dados/lista_teste.txt PCB_DATASET saida [confianca_minima]
+```
+
+A máquina com GPU só precisa das amostras (~18 MB) e das imagens a analisar. A divisão
+treino/teste é a mesma do classificador. Cada linha da lista é `imagem referencia [anotacao.xml]`,
+com caminhos relativos à pasta do dataset extraído; com a anotação, o `detectar` mede precisão e
+revocação (IoU ≥ 0,5).
+
+Resultados (RTX 5070): nas amostras de teste, `p` correto em 84%, classe correta em 75% e IoU
+médio da caixa de 0,60. Em 12 das 138 placas de teste (2 por classe, todas da série 01),
+precisão de 79% e revocação de 68%. Candidatos em 0,29 ms na GPU contra 58 ms na CPU (~200×;
+~32× contando alocação e cópias).
+
+### Testes sem GPU
 
 ```bash
 make testes
 ```
 
-A pasta `testes/` tem uma emulacao do runtime CUDA na CPU que executa os kernels reais de `processamento.cu` e `gpu/*.cu`. Cada thread CUDA e uma corrotina interrompida em todo `__syncthreads()`, entao a falta de uma barreira ou um `return` antes dela faz os testes falharem.
+`testes/emu/cuda_runtime.h` emula o runtime CUDA na CPU e executa os kernels reais. Cada thread
+CUDA é uma corrotina interrompida em todo `__syncthreads()`, então uma barreira faltando ou um
+`return` antes dela faz o teste falhar.
 
-Os testes:
-
-- comparam cada kernel com uma versao simples em double;
-- conferem que o treino acompanha uma implementacao de referencia passo a passo;
-- validam as entradas;
-- verificam a convergencia em `sin^2`;
-- executam o `main.cpp` emulado com um zip sintetico pequeno (mesma estrutura do `archive.zip`, imagens PNG), o que exercita o leitor de zip, o XML e os recortes.
-
-Eles conferem a correcao do codigo, nao o desempenho na GPU.
+Os testes comparam cada kernel com uma versão em double, conferem o treino passo a passo contra
+uma implementação de referência (SGD e Adam, lote final incompleto), validam entradas, verificam
+a convergência em `sin²` e executam o `main.cpp` emulado com um zip sintético que exercita o
+leitor de zip, o XML e os recortes. Também cobrem geometria da janela, pós-processamento, máscara
+CPU × GPU e arquivos do detector. Verificam a correção, não o desempenho na GPU.

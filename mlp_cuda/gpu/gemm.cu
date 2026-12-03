@@ -113,7 +113,6 @@ kernelGemm(const float* __restrict__ A, const float* __restrict__ B, float* __re
 void gemm(const float* A, const float* B, float* C, int M, int N, int K,
           bool transpA, bool transpB, Epilogo epilogo,
           const float* vies, const float* aux, Ativacao ativacao) {
-    // O grid e calculado pelo tamanho da SAIDA (M x N).
     const dim3 bloco(THREADS_GEMM);
     const dim3 grid((N + TILE_N - 1) / TILE_N, (M + TILE_M - 1) / TILE_M);
     if (!transpA && !transpB)

@@ -3,11 +3,8 @@
 
 #include <vector>
 
-// Interface entre o programa principal (main.cpp) e o processamento CUDA.
-// Nenhum tipo CUDA aparece aqui: main.cpp e compilado com g++.
-// A implementacao destas funcoes fica em processamento.cu.
-//
-// Convencao dos dados: matrizes guardadas linha a linha em std::vector<float>.
+// Fronteira entre o codigo da CPU e o da GPU: nenhum tipo CUDA aparece aqui, entao main.cpp
+// compila com g++. Matrizes sao guardadas linha a linha em std::vector<float>.
 //   entradas: [amostras x camadas.front()]
 //   alvos:    [amostras x camadas.back()]
 
@@ -17,19 +14,19 @@ enum class Ativacao { Identidade, Sigmoide, Tanh, ReLU };
 
 enum class Otimizador { SGD, Adam };
 
-// Rede treinada (ou recem-criada). Os parametros ficam na CPU entre as chamadas.
+// Os parametros ficam na CPU entre as chamadas; treinarMLP e preverMLP copiam para a GPU.
 struct ModeloMLP {
     std::vector<int> camadas;       // unidades por camada, ex.: {1, 8, 8, 8, 1}
-    Ativacao ativacao;              // ativacao das camadas ocultas
+    Ativacao ativacao;
     std::vector<float> parametros;  // [W0 b0 W1 b1 ...]; cada W e [entradas x saidas]
 };
 
 struct ConfiguracaoTreino {
-    int epocas = 300;                          // passagens completas pelos dados
-    int tamanhoLote = 16;                      // amostras por passo do otimizador
+    int epocas = 300;
+    int tamanhoLote = 16;
     float taxaAprendizado = 0.01f;
     Otimizador otimizador = Otimizador::Adam;
-    unsigned semente = 42;                     // ordem aleatoria dos lotes
+    unsigned semente = 42;  // so a ordem dos lotes; os pesos iniciais vem de criarMLP
 };
 
 // Cria o contexto CUDA (o primeiro acesso a GPU e lento). Chamar antes de medir tempos.
