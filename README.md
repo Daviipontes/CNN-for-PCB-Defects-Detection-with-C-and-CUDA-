@@ -7,6 +7,8 @@ Detectar os seis defeitos do PCB_DATASET (`Missing_hole`, `Mouse_bite`, `Open_ci
 zero em C++ e CUDA: convoluções, GEMM, retropropagação, otimizadores, perdas, NMS e métricas são
 implementação própria, sem PyTorch nem cuBLAS.
 
+Dataset disponível em: https://www.kaggle.com/datasets/akhatova/pcb-defects
+
 O repositório tem duas abordagens:
 
 | Módulo | Abordagem | Placa de referência | Saída |
